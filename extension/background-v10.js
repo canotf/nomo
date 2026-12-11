@@ -9,11 +9,13 @@ import { cronMatches } from './lib/cron.js';
 import { fetchReturnCounts } from './lib/returns.js';
 import { fetchUnrepliedRatings, fetchLatestRatings } from './lib/ratings.js';
 import { fetchMissions } from './lib/missions.js';
+import { fetchUpdateManifest, isNewer, normalizeVersion, RELEASE_PAGE } from './lib/update.js';
 
 const CHAT_ALARM = 'tts-chat';
 const REPORT_ALARM = 'tts-report';
 const RETURNS_ALARM = 'tts-returns';
 const RATINGS_ALARM = 'tts-ratings';
+const UPDATE_ALARM = 'tts-update';
 
 /* ---------------- 通知 ---------------- */
 async function notifyConfig() {
@@ -506,12 +508,114 @@ async function pollRatings() {
   await chrome.storage.local.set({ ratingsState: { ids, count: r.count, at: now } });
 }
 
+/* ---------------- 版本更新 ---------------- */
+async function getUpdateConfig() {
+  const { updateConfig } = await chrome.storage.local.get('updateConfig');
+  return Object.assign({ auto: true, feishu: true }, updateConfig || {});
+}
+
+let updateChecking = null;
+
+async function notifyUpdate(shop, info) {
+  // 1) 浏览器通知：所有正在运行的客户端都能看到
+  if (chrome.notifications && chrome.notifications.create) {
+    try {
+      await chrome.notifications.create(`nomo-update-${info.version}`, {
+        type: 'basic',
+        iconUrl: chrome.runtime.getURL('icons/icon128.png'),
+        title: `NOMO 有新版本 v${info.version}`,
+        message: String(info.notes || '点击查看更新内容与下载地址').slice(0, 180),
+        priority: 2,
+      });
+    } catch (e) {
+      /* 通知被系统禁用时忽略 */
+    }
+  }
+
+  // 2) 飞书（可选）：每个浏览器每个版本只发一次
+  const cfg = await getUpdateConfig();
+  if (!cfg.feishu || !shop) return;
+  const lines = [`【${shop}】NOMO 有新版本 v${info.version}`, `当前 v${info.current}`];
+  if (info.notes) lines.push(info.notes);
+  lines.push(`更新：${info.url || info.download || RELEASE_PAGE}`);
+  await sendNotify(lines.join('\n')).catch(() => {});
+}
+
+async function checkUpdate(reason = 'auto') {
+  if (updateChecking) return updateChecking;
+  updateChecking = (async () => {
+    const cfg = await getUpdateConfig();
+    if (reason !== 'manual' && !cfg.auto) {
+      return { ok: false, error: 'DISABLED', current: chrome.runtime.getManifest().version };
+    }
+
+    const current = chrome.runtime.getManifest().version;
+    try {
+      const m = await fetchUpdateManifest();
+      const latest = normalizeVersion(m.version);
+      if (!latest) throw new Error('BAD_VERSION');
+      const hasUpdate = isNewer(latest, current);
+      const checkedAt = Date.now();
+
+      if (!hasUpdate) {
+        await chrome.storage.local.set({ updateInfo: null, updateCheckedAt: checkedAt, updateError: '' });
+        try {
+          await chrome.action.setTitle({ title: 'NOMO' });
+        } catch (e) {
+          /* ignore */
+        }
+        return { ok: true, current, latest, hasUpdate: false, checkedAt };
+      }
+
+      // 手动检查时重新显示被忽略过的版本
+      if (reason === 'manual') await chrome.storage.local.remove('updateDismissedVersion');
+
+      const info = {
+        version: latest,
+        current,
+        notes: String(m.notes || '').trim(),
+        url: String(m.url || m.download || RELEASE_PAGE).trim(),
+        download: String(m.download || '').trim(),
+        releasedAt: String(m.releasedAt || ''),
+        sha256: String(m.sha256 || ''),
+        source: reason,
+        at: checkedAt,
+      };
+      await chrome.storage.local.set({ updateInfo: info, updateCheckedAt: checkedAt, updateError: '' });
+      try {
+        await chrome.action.setTitle({ title: `NOMO · 新版本 v${latest}` });
+      } catch (e) {
+        /* ignore */
+      }
+
+      // 同一个版本只提醒一次；用户主动忽略的版本不再弹通知
+      const st = await chrome.storage.local.get(['updateNotifiedVersion', 'updateDismissedVersion']);
+      if (st.updateDismissedVersion !== latest && st.updateNotifiedVersion !== latest) {
+        const p = await getShopProfile().catch(() => null);
+        const shop = p && (p.shopName || p.sellerId);
+        await notifyUpdate(shop, info);
+        await chrome.storage.local.set({ updateNotifiedVersion: latest });
+      }
+
+      return { ok: true, current, latest, hasUpdate: true, info, checkedAt };
+    } catch (e) {
+      const msg = String((e && e.message) || e).slice(0, 200);
+      await chrome.storage.local.set({ updateCheckedAt: Date.now(), updateError: msg });
+      return { ok: false, error: msg, current };
+    } finally {
+      updateChecking = null;
+    }
+  })();
+  return updateChecking;
+}
+
 /* ---------------- 启动 ---------------- */
 function ensureAlarms() {
   chrome.alarms.create(CHAT_ALARM, { periodInMinutes: 1, delayInMinutes: 0.2 });
   chrome.alarms.create(REPORT_ALARM, { periodInMinutes: 1, delayInMinutes: 0.4 });
   chrome.alarms.create(RETURNS_ALARM, { periodInMinutes: 3, delayInMinutes: 0.6 });
   chrome.alarms.create(RATINGS_ALARM, { periodInMinutes: 5, delayInMinutes: 0.8 });
+  chrome.alarms.create(UPDATE_ALARM, { periodInMinutes: 360, delayInMinutes: 1.5 });
 }
 
 // 插件更新/重载后，已打开的妙手页面不会自动注入内容脚本 → 面单标注、按钮都失效
@@ -580,6 +684,7 @@ chrome.runtime.onInstalled.addListener(() => {
     pollReturns();
     pollRatings();
   });
+  setTimeout(() => checkUpdate('auto'), 5000);
 });
 chrome.runtime.onStartup.addListener(() => {
   ensureAlarms();
@@ -589,17 +694,31 @@ chrome.runtime.onStartup.addListener(() => {
     pollReturns();
     pollRatings();
   });
+  setTimeout(() => checkUpdate('auto'), 5000);
 });
 
 // 后台每次被唤醒时也检查一遍（插件被手动重载时 onInstalled 不一定触发）
 injectErpHooks();
+setTimeout(() => checkUpdate('auto'), 12000);
 
 chrome.alarms.onAlarm.addListener((a) => {
   if (a.name === CHAT_ALARM) pollChat();
   if (a.name === REPORT_ALARM) maybeReport();
   if (a.name === RETURNS_ALARM) pollReturns();
   if (a.name === RATINGS_ALARM) pollRatings();
+  if (a.name === UPDATE_ALARM) checkUpdate('auto');
 });
+
+// 点击浏览器通知 → 打开发行版页面
+if (chrome.notifications && chrome.notifications.onClicked) {
+  chrome.notifications.onClicked.addListener(async (id) => {
+    if (!String(id).startsWith('nomo-update-')) return;
+    const { updateInfo } = await chrome.storage.local.get('updateInfo');
+    const url = (updateInfo && (updateInfo.url || updateInfo.download)) || RELEASE_PAGE;
+    chrome.tabs.create({ url });
+    chrome.notifications.clear(id);
+  });
+}
 
 /* ---------------- 消息 ---------------- */
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
@@ -720,6 +839,41 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     annotatePdfBase64(msg.pdfBase64, msg.markers || [])
       .then((r) => sendResponse({ ok: true, ...r }))
       .catch((e) => sendResponse({ ok: false, error: String((e && e.message) || e).slice(0, 200) }));
+    return true;
+  }
+
+  if (msg.type === 'check-update') {
+    checkUpdate(msg.manual ? 'manual' : 'auto')
+      .then((r) => sendResponse(r))
+      .catch((e) => sendResponse({ ok: false, error: String((e && e.message) || e) }));
+    return true;
+  }
+
+  if (msg.type === 'update-config') {
+    (async () => {
+      const cur = await getUpdateConfig();
+      const next = Object.assign({}, cur, msg.config || {});
+      await chrome.storage.local.set({ updateConfig: next });
+      sendResponse({ ok: true, config: next });
+    })().catch((e) => sendResponse({ ok: false, error: String((e && e.message) || e) }));
+    return true;
+  }
+
+  if (msg.type === 'dismiss-update') {
+    chrome.storage.local
+      .set({ updateDismissedVersion: msg.version || '' })
+      .then(() => sendResponse({ ok: true }))
+      .catch((e) => sendResponse({ ok: false, error: String((e && e.message) || e) }));
+    return true;
+  }
+
+  if (msg.type === 'open-update') {
+    (async () => {
+      const { updateInfo } = await chrome.storage.local.get('updateInfo');
+      const url = (updateInfo && (updateInfo.url || updateInfo.download)) || RELEASE_PAGE;
+      chrome.tabs.create({ url });
+      sendResponse({ ok: true, url });
+    })().catch((e) => sendResponse({ ok: false, error: String((e && e.message) || e) }));
     return true;
   }
 

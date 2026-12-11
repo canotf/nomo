@@ -28,6 +28,7 @@ NOMO（以下简称「本扩展」）是一个运行在浏览器本地的 TikTok
 - `ads.tiktok.com`（TikTok 广告后台）
 - `erp.91miaoshou.com`（妙手 ERP）
 - `open.feishu.cn`（仅在配置了飞书机器人 / 自建应用时）
+- `gitee.com`（仅读取公开的 `docs/update.json` 检查新版本，不携带登录态）
 
 这些请求不经过本扩展作者的服务器。
 

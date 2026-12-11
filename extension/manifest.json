@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "NOMO",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "description": "一个浏览器 = 一个店铺。客户消息、广告、售后、评价、任务与妙手订单集中展示，支持面单标注、达人数据快显与飞书提醒。",
   "permissions": [
     "storage",
@@ -9,7 +9,8 @@
     "tabs",
     "sidePanel",
     "scripting",
-    "cookies"
+    "cookies",
+    "notifications"
   ],
   "host_permissions": [
     "https://*.tiktok.com/*",
@@ -20,7 +21,9 @@
     "https://*.91miaoshou.com/*",
     "https://open.feishu.cn/*",
     "https://*.feishu.cn/*",
-    "https://*.ibyteimg.com/*"
+    "https://*.ibyteimg.com/*",
+    "https://gitee.com/*",
+    "https://*.gitee.com/*"
   ],
   "background": {
     "service_worker": "background-v10.js",

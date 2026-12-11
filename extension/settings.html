@@ -167,6 +167,32 @@
     </section>
 
     <section>
+      <h2>版本更新</h2>
+      <div id="update-current" class="kv">当前版本识别中…</div>
+      <label class="switch">
+        <input type="checkbox" id="update-auto" checked />
+        <span class="track"><span class="knob"></span></span>
+        <span class="switch-text">
+          <b>自动检查更新</b>
+          <i>每 6 小时检查一次发行版；有新版本时在扩展标题、浏览器通知和弹窗里提示。</i>
+        </span>
+      </label>
+      <label class="switch">
+        <input type="checkbox" id="update-feishu" checked />
+        <span class="track"><span class="knob"></span></span>
+        <span class="switch-text">
+          <b>新版本时通过飞书提醒</b>
+          <i>每个新版本只提醒一次；使用本浏览器已配置的飞书机器人。</i>
+        </span>
+      </label>
+      <div class="inline">
+        <button id="update-check">立即检查</button>
+        <button id="update-open">查看发行版</button>
+      </div>
+      <div class="hint" id="update-hint">扩展会读取仓库里的 update.json，不需要服务器。</div>
+    </section>
+
+    <section>
       <h2>店铺识别</h2>
       <div id="shop-current" class="kv">识别中…</div>
       <div class="inline">

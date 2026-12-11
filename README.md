@@ -4,7 +4,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Chrome-MV3-fe2c55?style=flat-square&logo=googlechrome&logoColor=white" alt="Chrome MV3" />
-  <img src="https://img.shields.io/badge/version-0.14.0-111827?style=flat-square" alt="version" />
+  <img src="https://img.shields.io/badge/version-0.15.0-111827?style=flat-square" alt="version" />
   <img src="https://img.shields.io/badge/backend-none-0ea5e9?style=flat-square" alt="no backend" />
   <img src="https://img.shields.io/badge/Feishu-Bot-3370ff?style=flat-square" alt="Feishu" />
   <img src="https://img.shields.io/badge/license-MIT-2fbf71?style=flat-square" alt="MIT" />
@@ -70,6 +70,7 @@ NOMO 把这些动作收进一个 Chrome 扩展里：
 | 🤝 **达人样品页** | 排序平铺、点击展开达人数据、骨架屏、指标可视化、站内看视频、扫码进主页 |
 | 🛍 **商品详情页** | 主图图库覆盖层：缩略图、左右切换、自动回到第一张 |
 | 🏪 **店铺识别** | 自动识别 seller_id / 店铺名 / 区域 / 广告账号 / BC，多浏览器互不干扰 |
+| 🚀 **版本更新** | 每 6 小时检查发行版；新版本通过浏览器通知、扩展标题、弹窗横幅和可选飞书提醒 |
 
 ---
 
@@ -136,6 +137,23 @@ NOMO 把这些动作收进一个 Chrome 扩展里：
 4. 如需评价图片内联：在[飞书开放平台](https://open.feishu.cn/)创建自建应用，获取 `App ID` / `App Secret`，填入设置页并给应用开通图片上传权限。
 
 </details>
+
+---
+
+### 🚀 版本更新
+
+- 每个客户端启动时检查一次，之后每 **6 小时**读取仓库里的 `docs/update.json`。
+- 发现新版本时：扩展标题变为「NOMO · 新版本 vX」、弹出 Chrome 通知、弹窗 / 侧边栏显示更新横幅。
+- 可选：通过已配置的飞书机器人推送一次更新说明（每个浏览器每个版本只发一次）。
+- 设置页可「立即检查」，也可以关闭自动检查或飞书提醒。
+- 更新清单是仓库里的静态 JSON，不需要服务端；网络失败时静默，不影响现有功能。
+
+| 提醒渠道 | 行为 |
+| --- | --- |
+| Chrome 通知 | 所有正在运行的客户端都会收到；点击打开发行版页面 |
+| 扩展标题 | 有更新时显示 `NOMO · 新版本 vX`，点击扩展即可看到横幅 |
+| 弹窗 / 侧边栏 | 顶部横幅显示版本号与更新摘要，可「查看更新」或「忽略此版本」 |
+| 飞书 | 可选；发送当前店铺名、版本号和更新链接 |
 
 ---
 
@@ -299,6 +317,8 @@ cd nomo
 | 全部申请运单号 | 设置 | 开 | 妙手待处理页显示批量按钮 |
 | 移入待打单 | 设置 | 开 | 只移入选中的订单 |
 | 快显达人数据 | 设置 | 开 | 样品页点击申请行展开达人详情 |
+| 自动检查更新 | 设置 | 开 | 每 6 小时检查一次发行版 |
+| 新版本飞书提醒 | 设置 | 开 | 有新版本时通过当前店铺的机器人提醒 |
 | 店铺识别 | 设置 | 自动 | 显示 seller_id / 店铺 / 广告账号，可手动重新检测 |
 
 ---
@@ -311,6 +331,7 @@ cd nomo
 | TikTok Ads | GMV Max、余额、预算 | 卖家后台 `oec_ads` 代理优先；`ads.tiktok.com` 兜底 |
 | 妙手 ERP | 订单状态、面单、批量操作 | `erp.91miaoshou.com` |
 | 飞书 | 文本提醒、交互卡片、日报 | 群机器人 Webhook + 自建应用图片上传 |
+| Gitee | 版本更新清单 | `docs/update.json`（公开静态 JSON） |
 
 <details>
 <summary><b>展开：关键接口速查</b></summary>
@@ -356,8 +377,10 @@ nomo/
 │  ├─ content-backtop.js          # 联盟页返回顶部
 │  ├─ content-product.js          # 商品页图库覆盖层
 │  ├─ content-relay.js            # 售后同源转发
-│  └─ lib/                        # shop / report / dashboard / ratings / missions / annotate / cron
-├─ docs/                          # 展示图、隐私政策与可复现的 mock 源文件
+│  └─ lib/                        # shop / report / dashboard / ratings / missions / annotate / cron / update
+├─ docs/                          # 展示图、隐私政策、update.json、发行说明与 mock 源文件
+├─ tools/release.js               # 打包 dist/*.zip + 生成 docs/update.json
+├─ dist/                          # 扩展发行包（客户端下载）
 ├─ package.json / package-lock.json
 └─ README.md / CHANGELOG.md / LICENSE
 ```
@@ -380,13 +403,29 @@ nomo/
 
 ---
 
+## 发布新版本
+
+1. 修改 `extension/manifest.json` 的 `version`，并在 `CHANGELOG.md` 写更新说明。
+2. 运行 `npm run release`：生成 `dist/nomo-extension-vX.zip` 和 `docs/update.json`。
+3. 提交 `dist/`、`docs/update.json`、`docs/releases/`。
+4. 打 tag 并推送：`git tag vX && git push origin main --tags`。
+5. 在 Gitee 创建发行版页（tag 选 `vX`，正文使用 `docs/releases/vX.md`）。
+6. 已安装的客户端会在 6 小时内或下次启动时收到更新提醒。
+
+`npm run release -- --tag` 会自动创建本地 tag；`download` 默认指向 `dist/` 的 raw 文件，如果改用 Gitee 发行版附件，把 `docs/update.json` 里的 `download` 换成附件地址即可。
+
+> Gitee 的发行版页面需要登录网页或使用 API Token 创建；扩展更新提醒本身不依赖发行版页面，只要 `update.json` 和 zip 可访问即可。
+
+---
+
 ## 隐私与安全
 
 - **无服务端**：没有自建 API、没有数据库、没有遥测；所有请求从当前浏览器发出。
 - **Cookie 不上传**：扩展只在本机使用登录态，不把 Cookie 发送到任何第三方。
 - **本地存储**：配置、快照、已读状态写入 `chrome.storage.local`。
+- **更新检查**：只请求 Gitee 上公开的 `docs/update.json`，不上传任何本地数据。
 - **飞书只收到消息内容**：客户消息、售后数量、评价卡片、日报由你配置的机器人接收。
-- **权限最小化**：`storage` / `alarms` / `tabs` / `sidePanel` / `scripting` / `cookies`，host 权限仅覆盖 TikTok、妙手、飞书与图片 CDN。
+- **权限最小化**：`storage` / `alarms` / `tabs` / `sidePanel` / `scripting` / `cookies` / `notifications`，host 权限仅覆盖 TikTok、妙手、飞书、Gitee 更新清单与图片 CDN。
 
 > **发布前请自查**：不要提交 `erp_cookies.json`、`*.db`、账号密码、飞书 Webhook、邮箱授权码等敏感信息；如果脚本里需要凭证，请改用环境变量或本地未跟踪文件。
 
@@ -401,6 +440,7 @@ nomo/
 - 图形验证码（广告登录）仍需人工或视觉模型处理；妙手验证码可用本地 OCR。
 - GMV Max 广告接口只到商品层级，没有 SKU、曝光、点击、CTR、CPM。
 - 广告「今日」按曼谷时区统计，日报时间戳按北京时间显示。
+- 自动更新检查需要 Chrome 正在运行且能访问 Gitee；网络失败时静默重试，不影响主功能。
 
 ---
 

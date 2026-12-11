@@ -406,8 +406,46 @@ $('report-now').addEventListener('click', async () => {
   $('notify-hint').textContent = r && r.ok ? '日报已发送' : `发送失败：${(r && r.error) || '未知'}`;
 });
 
+async function paintUpdate() {
+  const sec = $('update-section');
+  if (!sec) return;
+  const st = await chrome.storage.local.get(['updateInfo', 'updateDismissedVersion']);
+  const info = st.updateInfo;
+  if (!info || (info.version && st.updateDismissedVersion === info.version)) {
+    sec.style.display = 'none';
+    return;
+  }
+  sec.style.display = '';
+  $('update-title').textContent = `发现新版本 v${info.version}`;
+  $('update-notes').textContent =
+    info.notes || `当前 v${info.current || '—'}，点击查看更新内容与下载地址。`;
+}
+
+$('update-open')?.addEventListener('click', async () => {
+  const { updateInfo } = await chrome.storage.local.get('updateInfo');
+  const url =
+    (updateInfo && (updateInfo.url || updateInfo.download)) ||
+    'https://gitee.com/gdpyy/nomo/releases';
+  chrome.tabs.create({ url });
+});
+
+$('update-dismiss')?.addEventListener('click', async () => {
+  const { updateInfo } = await chrome.storage.local.get('updateInfo');
+  if (updateInfo) await chrome.storage.local.set({ updateDismissedVersion: updateInfo.version });
+  paintUpdate();
+});
+
+try {
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === 'local' && (changes.updateInfo || changes.updateDismissedVersion)) paintUpdate();
+  });
+} catch (e) {
+  /* ignore */
+}
+
 paintCached();
 paintNotify();
+paintUpdate();
 applyTheme();
 load(true);
 setInterval(() => load(false), 60000);

@@ -28,6 +28,7 @@ async function init() {
   const st = await chrome.storage.local.get([
     'notify', 'reportCron', 'theme', 'erpFeatures',
     'shopProfile', 'shopDiag', 'adsProfile', 'sampleQuickData',
+    'updateConfig', 'updateInfo', 'updateCheckedAt', 'updateError',
   ]);
   const notify = st.notify || {};
   $('notify-url').value = notify.url || '';
@@ -62,6 +63,12 @@ async function init() {
   applyTheme(theme);
 
   $('version').textContent = `版本 ${chrome.runtime.getManifest().version}`;
+
+  // 版本更新
+  const u = Object.assign({ auto: true, feishu: true }, st.updateConfig || {});
+  $('update-auto').checked = u.auto !== false;
+  $('update-feishu').checked = u.feishu !== false;
+  renderUpdate(st.updateInfo, st.updateCheckedAt, st.updateError);
 
   // 样品页：快显达人数据
   $('sample-quick-data').checked = st.sampleQuickData !== false;
@@ -213,5 +220,68 @@ $('shop-diag').addEventListener('click', async () => {
     ? `<span class="ok">已识别：${r.profile.shopName || r.profile.sellerId}</span>`
     : '没识别到店铺：确认卖家后台已登录、并且是 seller.tiktokshopglobalselling.com';
 });
+
+/* ---------------- 版本更新 ---------------- */
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+}
+
+function renderUpdate(info, checkedAt, error) {
+  const el = $('update-current');
+  if (!el) return;
+  const cur = chrome.runtime.getManifest().version;
+  const checked = checkedAt ? new Date(checkedAt).toLocaleString('zh-CN', { hour12: false }) : '—';
+  const lines = [`<b>当前 v${esc(cur)}</b>`];
+  if (info && info.version) {
+    lines.push(`<span class="ok">发现新版本 v${esc(info.version)}</span>`);
+    if (info.notes) lines.push(`<span class="muted">${esc(info.notes).slice(0, 180)}</span>`);
+  } else if (error) {
+    lines.push(`<span class="bad">上次检查失败：${esc(error)}</span>`);
+  } else {
+    lines.push('<span class="ok">已是最新版本</span>');
+  }
+  lines.push(`<span class="muted">上次检查 ${esc(checked)}</span>`);
+  el.innerHTML = lines.join('<br>');
+}
+
+async function saveUpdateConfig(patch) {
+  const cur = (await chrome.storage.local.get('updateConfig')).updateConfig || {};
+  await send({ type: 'update-config', config: Object.assign({}, cur, patch) });
+}
+
+$('update-auto').addEventListener('change', (e) => saveUpdateConfig({ auto: e.target.checked }));
+$('update-feishu').addEventListener('change', (e) => saveUpdateConfig({ feishu: e.target.checked }));
+
+$('update-check').addEventListener('click', async () => {
+  const btn = $('update-check');
+  btn.disabled = true;
+  btn.textContent = '检查中…';
+  const r = await send({ type: 'check-update', manual: true });
+  btn.disabled = false;
+  btn.textContent = '立即检查';
+  const s = await chrome.storage.local.get(['updateInfo', 'updateCheckedAt', 'updateError']);
+  renderUpdate(s.updateInfo, s.updateCheckedAt, s.updateError);
+  if (r && r.hasUpdate) $('update-hint').innerHTML = `<span class="ok">发现新版本 v${esc(r.latest)}</span>`;
+  else if (r && r.ok) $('update-hint').innerHTML = '<span class="ok">已是最新版本</span>';
+  else $('update-hint').innerHTML = `<span class="bad">检查失败：${esc((r && r.error) || '无响应')}</span>`;
+});
+
+$('update-open').addEventListener('click', async () => {
+  const { updateInfo } = await chrome.storage.local.get('updateInfo');
+  const url = (updateInfo && (updateInfo.url || updateInfo.download)) || 'https://gitee.com/gdpyy/nomo/releases';
+  chrome.tabs.create({ url });
+});
+
+try {
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== 'local') return;
+    if (!changes.updateInfo && !changes.updateCheckedAt && !changes.updateError) return;
+    chrome.storage.local
+      .get(['updateInfo', 'updateCheckedAt', 'updateError'])
+      .then((s) => renderUpdate(s.updateInfo, s.updateCheckedAt, s.updateError));
+  });
+} catch (e) {
+  /* ignore */
+}
 
 init();

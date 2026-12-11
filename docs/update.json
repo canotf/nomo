@@ -1,0 +1,11 @@
+{
+  "version": "0.15.0",
+  "releasedAt": "2026-12-11T04:07:10.098Z",
+  "notes": "新增：发行版检查。扩展每 6 小时读取 `docs/update.json`，发现新版本时通过浏览器通知、扩展标题和弹窗横幅提示 · 新增：可选飞书更新提醒，每个浏览器每个版本只发一次 · 新增：设置页「版本更新」区，可立即检查、开关自动检查与飞书提醒 · 新增：`tools/release.js` 发行工具，一键打包 `dist/*.zip` 并生成 `docs/update.json`",
+  "url": "https://gitee.com/gdpyy/nomo/releases/tag/v0.15.0",
+  "download": "https://gitee.com/gdpyy/nomo/raw/main/dist/nomo-extension-v0.15.0.zip",
+  "sha256": "071dd7bcce8d23f7e2290c6266710c21b29ac5ef4983d7032647de4bffba1028",
+  "size": 703447,
+  "minChrome": "110",
+  "releaseNotes": "https://gitee.com/gdpyy/nomo/blob/main/docs/releases/v0.15.0.md"
+}
