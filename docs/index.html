@@ -1,0 +1,701 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>NOMO — 把十个标签页，收进一个屏幕</title>
+    <meta
+      name="description"
+      content="NOMO 是面向 TikTok Shop 跨境卖家的本地优先 Chrome 运营工作台：一个浏览器 = 一个店铺，聚合客户消息、广告、售后、评价、任务与妙手订单，支持面单标注、达人数据快显和飞书提醒。"
+    />
+    <meta name="theme-color" content="#07070b" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="NOMO — 把十个标签页，收进一个屏幕" />
+    <meta
+      property="og:description"
+      content="TikTok Shop 卖家的浏览器运营工作台。客户消息、广告、售后、评价、任务与妙手订单，一屏掌握。"
+    />
+    <meta property="og:image" content="assets/showcase.png" />
+    <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Noto+Serif+SC:wght@500;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="styles.css" />
+    <script>
+      document.documentElement.classList.add('js');
+    </script>
+    <noscript>
+      <style>
+        [data-reveal] {
+          opacity: 1 !important;
+          transform: none !important;
+        }
+      </style>
+    </noscript>
+  </head>
+  <body>
+    <div class="grain" aria-hidden="true"></div>
+    <div class="scroll-progress" id="scrollProgress" aria-hidden="true"></div>
+
+    <header class="nav" id="nav">
+      <a class="brand" href="#top" aria-label="NOMO 首页">
+        <span class="brand-mark">N</span>
+        <span class="brand-word">NOMO</span>
+        <span class="brand-ver">v0.15.1</span>
+      </a>
+
+      <nav class="nav-links" id="navLinks" aria-label="主导航">
+        <a href="#why">为什么</a>
+        <a href="#features">功能</a>
+        <a href="#flow">一天</a>
+        <a href="#architecture">架构</a>
+        <a href="#install">安装</a>
+      </nav>
+
+      <div class="nav-right">
+        <a class="nav-ghost" href="https://gitee.com/gdpyy/nomo" target="_blank" rel="noopener">源码 ↗</a>
+        <a class="btn btn-sm" href="#install">安装扩展</a>
+        <button class="nav-toggle" id="navToggle" aria-label="打开菜单" aria-expanded="false">
+          <span></span><span></span>
+        </button>
+      </div>
+    </header>
+
+    <main id="top">
+      <section class="hero" aria-label="介绍">
+        <div class="hero-bg" aria-hidden="true"></div>
+        <div class="wrap hero-grid">
+          <div class="hero-copy">
+            <div class="eyebrow" data-reveal>
+              <span class="dot live"></span>
+              TIKTOK SHOP OPERATIONS
+              <span class="sep">/</span>
+              CHROME MV3
+            </div>
+
+            <h1 data-reveal style="--i: 1">
+              把十个标签页，<br />
+              <span class="accent">收进</span>
+              <span class="mark">一个屏幕</span>。
+            </h1>
+
+            <p class="hero-sub" data-reveal style="--i: 2">
+              NOMO 是一个本地优先的浏览器运营工作台。客户消息、广告、售后、评价、店铺任务与妙手订单，
+              在一个面板里完成；登录哪个店铺，就自动识别哪个店铺。
+            </p>
+
+            <div class="hero-actions" data-reveal style="--i: 3">
+              <a class="btn btn-primary" href="#install">
+                安装扩展
+                <span class="arrow">↗</span>
+              </a>
+              <a class="btn btn-ghost" href="https://gitee.com/gdpyy/nomo" target="_blank" rel="noopener">
+                查看源码
+                <span class="arrow">↗</span>
+              </a>
+            </div>
+
+            <div class="hero-meta" data-reveal style="--i: 4">
+              <span><i class="dot green"></i>本地优先</span>
+              <span><i class="dot"></i>无服务端</span>
+              <span><i class="dot"></i>Cookie 不上传</span>
+              <span><i class="dot"></i>v0.15.1</span>
+            </div>
+          </div>
+
+          <div class="hero-visual" id="heroVisual" data-reveal style="--i: 2">
+            <div class="hero-visual-frame">
+              <img
+                src="assets/showcase.png"
+                alt="NOMO 店铺数据面板、飞书评价卡片与妙手面单自动标注"
+                width="1120"
+                height="1000"
+                fetchpriority="high"
+              />
+              <div class="hero-scan" aria-hidden="true"></div>
+            </div>
+            <div class="float-chip chip-a">
+              <span class="chip-dot red"></span>
+              7 条未读
+            </div>
+            <div class="float-chip chip-b">
+              <span class="chip-dot green"></span>
+              ROI 2.86
+            </div>
+            <div class="float-chip chip-c">
+              <span class="chip-dot violet"></span>
+              AUTO 已标注
+            </div>
+          </div>
+        </div>
+
+        <div class="wrap hero-foot" aria-hidden="true">
+          <span>SCROLL TO EXPLORE</span>
+          <span class="line"></span>
+          <span>LOCAL-FIRST / NO BACKEND</span>
+        </div>
+      </section>
+
+      <div class="ticker" aria-hidden="true">
+        <div class="ticker-track">
+          <div class="ticker-group">
+            <span>客户消息</span><i>✦</i>
+            <span>今日广告</span><i>✦</i>
+            <span>售后</span><i>✦</i>
+            <span>商品评价</span><i>✦</i>
+            <span>店铺任务</span><i>✦</i>
+            <span>妙手订单</span><i>✦</i>
+            <span>面单标注</span><i>✦</i>
+            <span>达人数据</span><i>✦</i>
+            <span>飞书提醒</span><i>✦</i>
+            <span>版本更新</span><i>✦</i>
+          </div>
+          <div class="ticker-group">
+            <span>客户消息</span><i>✦</i>
+            <span>今日广告</span><i>✦</i>
+            <span>售后</span><i>✦</i>
+            <span>商品评价</span><i>✦</i>
+            <span>店铺任务</span><i>✦</i>
+            <span>妙手订单</span><i>✦</i>
+            <span>面单标注</span><i>✦</i>
+            <span>达人数据</span><i>✦</i>
+            <span>飞书提醒</span><i>✦</i>
+            <span>版本更新</span><i>✦</i>
+          </div>
+        </div>
+      </div>
+
+      <section class="wrap stats" aria-label="项目数据">
+        <div class="stat" data-reveal>
+          <b><span data-count="10">10</span><span class="suffix">+</span></b>
+          <span>日常动作</span>
+        </div>
+        <div class="stat" data-reveal style="--i: 1">
+          <b><span data-count="6">6</span></b>
+          <span>页面增强</span>
+        </div>
+        <div class="stat" data-reveal style="--i: 2">
+          <b><span data-count="0">0</span></b>
+          <span>台服务器</span>
+        </div>
+        <div class="stat" data-reveal style="--i: 3">
+          <b><span data-count="1">1</span></b>
+          <span>浏览器 = 1 店铺</span>
+        </div>
+      </section>
+
+      <section class="section" id="why">
+        <div class="wrap">
+          <header class="section-head">
+            <div class="section-side" data-reveal>
+              <span class="section-index">01 / WHY</span>
+              <small>LOCAL-FIRST<br />ONE BROWSER, ONE SHOP</small>
+            </div>
+            <div>
+              <h2 data-reveal>不是又一个后台，<br />是每天<span class="accent">少点几十次</span>鼠标。</h2>
+              <p class="section-lede" data-reveal style="--i: 1">
+                店铺数据散在卖家后台、广告后台、妙手 ERP 和飞书里。NOMO 不改变你的工作方式，
+                只是把重复的查看、切换和复制粘贴收拢到同一个地方。
+              </p>
+            </div>
+          </header>
+
+          <div class="why-grid">
+            <article class="why-card" data-reveal>
+              <span class="why-tag">IDENTITY / 01</span>
+              <div class="why-num">01</div>
+              <h3>一个浏览器，一个店铺</h3>
+              <p>
+                自动读取 seller_id、店铺名、区域与广告账号。换店只需要登录另一个店铺，不用改配置，也不维护店铺清单。
+              </p>
+            </article>
+            <article class="why-card" data-reveal style="--i: 1">
+              <span class="why-tag">PRIVACY / 02</span>
+              <div class="why-num">02</div>
+              <h3>数据不出本机</h3>
+              <p>
+                没有自建服务器、没有数据库、没有遥测。所有请求使用浏览器当前登录态，配置和快照只写入
+                <code>chrome.storage.local</code>。
+              </p>
+            </article>
+            <article class="why-card" data-reveal style="--i: 2">
+              <span class="why-tag">SIGNAL / 03</span>
+              <div class="why-num">03</div>
+              <h3>提醒先于问题</h3>
+              <p>
+                客户消息、售后、未回复评价、整点日报和新版本，都会主动推送；不用一直盯着后台刷新。
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="features">
+        <div class="wrap">
+          <header class="section-head">
+            <div class="section-side" data-reveal>
+              <span class="section-index">02 / CAPABILITIES</span>
+              <small>DASHBOARD<br />ERP · FEISHU · CREATOR</small>
+            </div>
+            <div>
+              <h2 data-reveal>每天要处理的事，<br /><span class="accent">都在这里。</span></h2>
+              <p class="section-lede" data-reveal style="--i: 1">
+                不是把平台页面复制一遍，而是把「看数据 → 做判断 → 点按钮」这条路径缩短。
+              </p>
+            </div>
+          </header>
+
+          <div class="bento">
+            <article class="bento-card bento-dash" data-reveal>
+              <div class="bento-head">
+                <span>01 / DASHBOARD</span>
+                <span class="tag-live">LIVE</span>
+              </div>
+              <h3>店铺数据面板</h3>
+              <p>客户消息、今日广告、售后、评价、任务与妙手订单，一屏看完；打开即显示上次快照。</p>
+
+              <div class="bento-visual">
+                <div class="mini-dash">
+                  <div class="mini-dash-head">
+                    <span class="mini-dot"></span>
+                    <b>NOMO</b>
+                    <span class="mini-shop">Demo · TH</span>
+                    <span class="mini-time">12:48</span>
+                  </div>
+                  <div class="mini-row"><span>客户消息</span><b class="red">7 条</b></div>
+                  <div class="mini-row"><span>今日广告</span><b>$128.40 · ROI <em>2.86</em></b></div>
+                  <div class="mini-row"><span>售后</span><b>2 单</b></div>
+                  <div class="mini-row"><span>妙手订单</span><b>12 / 8 / 5</b></div>
+                  <div class="mini-kpis">
+                    <div><b>12</b><span>待打单</span></div>
+                    <div><b>8</b><span>待发货</span></div>
+                    <div><b>5</b><span>交运</span></div>
+                    <div><b>31</b><span>已发货</span></div>
+                  </div>
+                </div>
+              </div>
+            </article>
+
+            <article class="bento-card bento-feishu" data-reveal style="--i: 1">
+              <div class="bento-head">
+                <span>02 / FEISHU</span>
+                <span class="tag-violet">CARD 2.0</span>
+              </div>
+              <h3>评价直接推到飞书</h3>
+              <p>新评价带图、SKU、订单号和金额；不用回后台就知道该不该马上回复。</p>
+
+              <div class="bento-visual">
+                <div class="mini-feishu">
+                  <div class="mf-head">新评价 ★★★★★</div>
+                  <div class="mf-body">
+                    <div class="mf-line"><span>评分</span><b class="stars">★★★★★</b><span class="mf-muted">lina_***</span></div>
+                    <p>质地很清爽，第二天就送到了，会回购！</p>
+                    <div class="mf-imgs"><i></i><i></i><i></i></div>
+                    <div class="mf-sku"><span></span>防晒喷雾 SPF50+ 150ml</div>
+                    <div class="mf-total"><span>订单总金额</span><b>฿1,280.00</b></div>
+                  </div>
+                </div>
+              </div>
+            </article>
+
+            <article class="bento-card" data-reveal>
+              <div class="bento-head">
+                <span>03 / WAYBILL</span>
+                <span class="tag-violet">AUTO</span>
+              </div>
+              <h3>面单自动标注</h3>
+              <p>多单、多件、样品和下单时间，打印时直接写进 PDF，不靠人工核对。</p>
+
+              <div class="bento-visual">
+                <div class="mini-label">
+                  <div class="ml-top"><b>TikTok Shop</b><span>TH · STANDARD</span></div>
+                  <div class="ml-lines"><i></i><i></i><i></i></div>
+                  <div class="ml-barcode"></div>
+                  <div class="ml-foot">
+                    <span>SAMPLE&nbsp;&nbsp;MULTI-ORDER+ITEM&nbsp;&nbsp;2026-12-09 13:38</span>
+                    <i>AUTO</i>
+                  </div>
+                </div>
+              </div>
+            </article>
+
+            <article class="bento-card" data-reveal style="--i: 1">
+              <div class="bento-head">
+                <span>04 / ERP BATCH</span>
+                <span class="tag-live">ONE CLICK</span>
+              </div>
+              <h3>妙手批量操作</h3>
+              <p>全部申请运单号、移入待打单；勾选以页面为准，不会把你的反选顶回去。</p>
+
+              <div class="bento-visual">
+                <div class="mini-batch">
+                  <div class="mb-row"><span class="cb on"></span><span>5778…921</span><b>待处理</b></div>
+                  <div class="mb-row"><span class="cb on"></span><span>5778…934</span><b>待处理</b></div>
+                  <div class="mb-row"><span class="cb"></span><span>5778…947</span><b>已申请</b></div>
+                  <div class="mb-actions">
+                    <button>全部申请运单号 <span>47</span></button>
+                    <button class="ghost">移入待打单 <span>2</span></button>
+                  </div>
+                </div>
+              </div>
+            </article>
+
+            <article class="bento-card" data-reveal style="--i: 2">
+              <div class="bento-head">
+                <span>05 / CREATOR</span>
+                <span class="tag-violet">SAMPLE</span>
+              </div>
+              <h3>达人数据快显</h3>
+              <p>样品申请列表里直接展开达人数据：销量、发布率、粉丝画像、渠道和电商视频。</p>
+
+              <div class="bento-visual">
+                <div class="mini-creator">
+                  <div class="mc-stats">
+                    <div><b>฿28.4K</b><span>GMV</span></div>
+                    <div><b>94%</b><span>预计发布率</span></div>
+                    <div><b>12.8K</b><span>粉丝</span></div>
+                  </div>
+                  <div class="mc-bars">
+                    <i style="--w: 82%"></i>
+                    <i style="--w: 56%"></i>
+                    <i style="--w: 34%"></i>
+                  </div>
+                  <div class="mc-tags"><span>美妆</span><span>家居</span><span>服饰</span></div>
+                </div>
+              </div>
+            </article>
+
+            <article class="bento-card bento-wide" data-reveal>
+              <div class="bento-wide-copy">
+                <div class="bento-head">
+                  <span>06 / MISSIONS</span>
+                  <span class="tag-live">AUTO RUN</span>
+                </div>
+                <h3>商品折扣任务，一键跑完</h3>
+                <p>
+                  在任务页选一个商品，自动「创建 1% 折扣 → 等待平台记录 → 终止」，
+                  直到完成数量；结束后自动刷新任务页。
+                </p>
+                <div class="also">
+                  <span class="also-label">ALSO</span>
+                  <span>广告简洁模式</span>
+                  <span>联盟页返回顶部</span>
+                  <span>达人二维码固定</span>
+                  <span>商品页图库</span>
+                  <span>秒杀倒计时</span>
+                </div>
+              </div>
+
+              <div class="mini-mission">
+                <div class="mm-head"><span>商品折扣 5 个</span><b>2 / 5</b></div>
+                <div class="mm-bar"><i></i></div>
+                <div class="mm-meta">奖励 满减券 · 还剩 1 天 3 小时</div>
+                <button class="mini-btn">一键完成</button>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="flow">
+        <div class="wrap">
+          <header class="section-head">
+            <div class="section-side" data-reveal>
+              <span class="section-index">03 / A DAY</span>
+              <small>09:00 → 18:30<br />IT WATCHES WITH YOU</small>
+            </div>
+            <div>
+              <h2 data-reveal>从 9:00 到 18:30，<br /><span class="accent">它替你盯着。</span></h2>
+              <p class="section-lede" data-reveal style="--i: 1">
+                不用每十分钟刷新一次后台。该来的提醒会来，该做的动作留在同一个页面。
+              </p>
+            </div>
+          </header>
+
+          <div class="flow">
+            <article class="flow-stop" data-reveal>
+              <div class="flow-time">09:00</div>
+              <div class="flow-dot"></div>
+              <div class="flow-card">
+                <h3>日报先到</h3>
+                <p>广告花费、订单、收入、ROI、余额和妙手订单数，一封飞书消息看完。</p>
+                <span class="flow-tag">FEISHU / CRON</span>
+              </div>
+            </article>
+
+            <article class="flow-stop" data-reveal style="--i: 1">
+              <div class="flow-time">11:40</div>
+              <div class="flow-dot"></div>
+              <div class="flow-card">
+                <h3>客户消息</h3>
+                <p>7 个人、12 条未读，谁最急一眼看到；点开就是聊天页。</p>
+                <span class="flow-tag">CHAT / ALERT</span>
+              </div>
+            </article>
+
+            <article class="flow-stop" data-reveal style="--i: 2">
+              <div class="flow-time">15:10</div>
+              <div class="flow-dot"></div>
+              <div class="flow-card">
+                <h3>打印面单</h3>
+                <p>多单、多件、样品自动标注，仓库不再拿错；标签贴在页脚，不遮条码。</p>
+                <span class="flow-tag">ERP / PDF</span>
+              </div>
+            </article>
+
+            <article class="flow-stop" data-reveal style="--i: 3">
+              <div class="flow-time">18:30</div>
+              <div class="flow-dot"></div>
+              <div class="flow-card">
+                <h3>任务收尾</h3>
+                <p>商品折扣任务一键跑完，待领取的奖励别忘了点。</p>
+                <span class="flow-tag">MISSIONS / AUTO</span>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="architecture">
+        <div class="wrap">
+          <header class="section-head">
+            <div class="section-side" data-reveal>
+              <span class="section-index">04 / ARCHITECTURE</span>
+              <small>NO SERVER<br />NO COOKIE UPLOAD</small>
+            </div>
+            <div>
+              <h2 data-reveal>没有中间商，<br />只有你的<span class="accent">浏览器</span>。</h2>
+              <p class="section-lede" data-reveal style="--i: 1">
+                扩展直接使用当前浏览器的登录态请求平台接口；后台拿不到 Cookie 时，借已打开的卖家页面同源兜底。
+              </p>
+            </div>
+          </header>
+
+          <div class="arch-grid">
+            <figure class="arch-figure" data-reveal>
+              <div class="fig-bar">
+                <i></i><i></i><i></i>
+                <span>ARCHITECTURE.SVG</span>
+              </div>
+              <img src="assets/architecture.svg" alt="NOMO 架构总览" loading="lazy" width="1200" height="620" />
+            </figure>
+
+            <div class="arch-copy" data-reveal style="--i: 1">
+              <div class="arch-item">
+                <b>01</b>
+                <div>
+                  <h3>登录态直连</h3>
+                  <p>自动识别 seller_id、店铺名和广告账号；请求带 <code>credentials: include</code>。</p>
+                </div>
+              </div>
+              <div class="arch-item">
+                <b>02</b>
+                <div>
+                  <h3>页面内同源兜底</h3>
+                  <p>后台请求带不上 Cookie 时，在已打开的卖家页面里发同样的请求。</p>
+                </div>
+              </div>
+              <div class="arch-item">
+                <b>03</b>
+                <div>
+                  <h3>本地状态</h3>
+                  <p>配置、快照、已读状态只写 <code>chrome.storage.local</code>，卸载即清除。</p>
+                </div>
+              </div>
+              <div class="arch-note"><i class="dot green"></i> 0 台服务器 · 0 条遥测</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="install">
+        <div class="wrap">
+          <header class="section-head">
+            <div class="section-side" data-reveal>
+              <span class="section-index">05 / INSTALL</span>
+              <small>CHROME 110+<br />NO BUILD STEP</small>
+            </div>
+            <div>
+              <h2 data-reveal>三步，<span class="accent">开始。</span></h2>
+              <p class="section-lede" data-reveal style="--i: 1">
+                扩展本身零构建；Node.js 只用于发行和调试脚本。首次使用建议先登录卖家后台，再配置飞书。
+              </p>
+            </div>
+          </header>
+
+          <div class="install-grid">
+            <ol class="steps" data-reveal>
+              <li>
+                <h3>下载仓库</h3>
+                <p>克隆或下载 ZIP，扩展在 <code>extension/</code> 目录。</p>
+              </li>
+              <li>
+                <h3>加载扩展</h3>
+                <p>打开 <code>chrome://extensions</code>，开启开发者模式，选择「加载已解压的扩展程序」。</p>
+              </li>
+              <li>
+                <h3>登录并配置</h3>
+                <p>登录 TikTok 卖家后台；在设置页填飞书 Webhook，按需登录妙手 ERP。</p>
+              </li>
+            </ol>
+
+            <div class="terminal" data-reveal style="--i: 1">
+              <div class="term-bar">
+                <span class="term-dots"><i></i><i></i><i></i></span>
+                <span>install.sh</span>
+                <button class="copy-btn" id="copyClone" data-copy="git clone https://gitee.com/gdpyy/nomo.git">复制</button>
+              </div>
+              <div class="term-body">
+                <div class="term-line"><span class="prompt">$</span><span class="cmd">git clone https://gitee.com/gdpyy/nomo.git</span></div>
+                <div class="term-line"><span class="prompt">$</span><span class="cmd">cd nomo</span></div>
+                <div class="term-line"><span class="comment"># chrome://extensions → 开发者模式 → 加载 extension/</span></div>
+                <div class="term-line"><span class="comment"># 无需 npm install，扩展本身零构建</span></div>
+              </div>
+              <div class="term-foot">
+                <span class="term-status"><i class="dot green"></i> READY</span>
+                <span>Chrome 110+ / MV3</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="install-actions" data-reveal>
+            <a class="btn btn-primary" href="https://gitee.com/gdpyy/nomo" target="_blank" rel="noopener">
+              前往 Gitee
+              <span class="arrow">↗</span>
+            </a>
+            <a
+              class="btn btn-ghost"
+              href="https://gitee.com/gdpyy/nomo/blob/main/README.md"
+              target="_blank"
+              rel="noopener"
+            >
+              完整安装说明
+              <span class="arrow">↗</span>
+            </a>
+            <a
+              class="btn btn-ghost"
+              href="https://gitee.com/gdpyy/nomo/repository/archive/main.zip"
+              target="_blank"
+              rel="noopener"
+            >
+              下载 ZIP
+              <span class="arrow">↓</span>
+            </a>
+          </div>
+        </div>
+      </section>
+
+      <section class="privacy-band" id="privacy">
+        <div class="wrap privacy-inner">
+          <div data-reveal>
+            <span class="section-index">06 / PRIVACY</span>
+            <h2>没有服务器，<br />也没有 Cookie 上传。</h2>
+            <p>
+              NOMO 只做一件事：用你的浏览器，去请求你已经登录的页面。没有账号体系，没有云端同步，
+              没有第三方统计。飞书通知是可选项，只在你填写 Webhook 后才会发送。
+            </p>
+            <div class="privacy-chips">
+              <span>NO BACKEND</span>
+              <span>NO COOKIE UPLOAD</span>
+              <span>NO TELEMETRY</span>
+            </div>
+            <a class="privacy-link" href="https://gitee.com/gdpyy/nomo/blob/main/docs/privacy.md" target="_blank" rel="noopener">
+              阅读隐私政策 <span>↗</span>
+            </a>
+          </div>
+          <div class="privacy-zero" aria-hidden="true" data-reveal style="--i: 1">
+            <b>0</b>
+            <span>台服务器</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="faq">
+        <div class="wrap">
+          <header class="section-head">
+            <div class="section-side" data-reveal>
+              <span class="section-index">07 / FAQ</span>
+              <small>BEFORE YOU INSTALL</small>
+            </div>
+            <div>
+              <h2 data-reveal>你可能想问的<span class="accent">几个问题。</span></h2>
+            </div>
+          </header>
+
+          <div class="faq-list" data-reveal>
+            <details class="faq-item" name="faq">
+              <summary><span>需要服务器吗？</span><span class="plus"></span></summary>
+              <div class="faq-answer">不需要。扩展、数据面板、飞书通知和版本检查都在浏览器里完成；没有账号体系，也没有云端数据库。</div>
+            </details>
+            <details class="faq-item" name="faq">
+              <summary><span>会上传 Cookie 或订单数据吗？</span><span class="plus"></span></summary>
+              <div class="faq-answer">不会。扩展只读取当前 seller_id 用于识别店铺，所有请求使用浏览器自己的登录态。飞书消息只包含你配置的汇总内容。</div>
+            </details>
+            <details class="faq-item" name="faq">
+              <summary><span>支持多店铺吗？</span><span class="plus"></span></summary>
+              <div class="faq-answer">一个浏览器 profile 对应一个店铺。多店铺请使用多个 Chrome 实例或 profile，扩展会自动识别各自登录的店铺，互不干扰。</div>
+            </details>
+            <details class="faq-item" name="faq">
+              <summary><span>平台改版了怎么办？</span><span class="plus"></span></summary>
+              <div class="faq-answer">扩展会尽量做 DOM 兜底，但平台接口和页面结构仍可能变化。项目开源在 Gitee，可以提 Issue 或自行适配；版本更新会通过浏览器通知提醒。</div>
+            </details>
+            <details class="faq-item" name="faq">
+              <summary><span>收费吗？</span><span class="plus"></span></summary>
+              <div class="faq-answer">免费开源，MIT License。没有订阅、没有内购，也没有隐藏的云端服务。</div>
+            </details>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="wrap">
+        <div class="footer-top">
+          <div class="footer-brand">
+            <span class="brand-mark">N</span>
+            <span class="footer-word">NOMO<span>.</span></span>
+          </div>
+          <p class="footer-tagline">把 TikTok Shop 运营，<br />收进一个屏幕。</p>
+        </div>
+
+        <div class="footer-grid">
+          <div class="footer-col footer-about">
+            <h4>ABOUT</h4>
+            <p>面向 TikTok Shop 跨境卖家的本地优先 Chrome 运营工作台。一个浏览器 = 一个店铺。</p>
+          </div>
+          <div class="footer-col">
+            <h4>PRODUCT</h4>
+            <a href="#features">功能</a>
+            <a href="#install">安装</a>
+            <a href="#privacy">隐私</a>
+            <a href="#faq">FAQ</a>
+          </div>
+          <div class="footer-col">
+            <h4>REPO</h4>
+            <a href="https://gitee.com/gdpyy/nomo" target="_blank" rel="noopener">Gitee</a>
+            <a href="https://gitee.com/gdpyy/nomo/blob/main/README.md" target="_blank" rel="noopener">README</a>
+            <a href="https://gitee.com/gdpyy/nomo/blob/main/CHANGELOG.md" target="_blank" rel="noopener">CHANGELOG</a>
+            <a href="https://gitee.com/gdpyy/nomo/blob/main/LICENSE" target="_blank" rel="noopener">LICENSE</a>
+          </div>
+          <div class="footer-col">
+            <h4>STATUS</h4>
+            <span class="footer-stat"><i class="dot green"></i> v0.15.1</span>
+            <span class="footer-stat"><i class="dot"></i> MV3</span>
+            <span class="footer-stat"><i class="dot"></i> MIT</span>
+          </div>
+        </div>
+
+        <div class="footer-bottom">
+          <span>© 2026 NOMO Contributors</span>
+          <span>Not affiliated with TikTok, Miaoshou ERP, or Feishu.</span>
+        </div>
+      </div>
+    </footer>
+
+    <script src="main.js"></script>
+  </body>
+</html>

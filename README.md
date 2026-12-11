@@ -31,6 +31,7 @@ NOMO 把这些动作收进一个 Chrome 扩展里：
 > 不是又一个大而全的 ERP，而是一个贴合日常动作的「运营副驾」。
 
 <p align="center">
+  <a href="https://gdpyy.gitee.io/nomo">官网</a> ·
   <a href="#为什么是-nomo">为什么</a> ·
   <a href="#界面预览">界面</a> ·
   <a href="#功能总览">功能</a> ·
@@ -303,6 +304,16 @@ cd nomo
 
 ---
 
+## 单页官网
+
+`docs/index.html` 是项目官网，纯静态、无构建，资源使用 `docs/assets/` 下的展示图与架构图。
+
+在 Gitee 仓库 → 服务 → Gitee Pages，部署目录选择 `docs/`，即可通过 `https://gdpyy.gitee.io/nomo` 访问；也可以直接放到任意静态托管。
+
+官网包含：产品定位、功能、日常流程、架构、安装步骤、隐私说明与 FAQ。
+
+---
+
 ## 配置说明
 
 所有配置保存在 `chrome.storage.local`，不会上传。
@@ -378,7 +389,7 @@ nomo/
 │  ├─ content-product.js          # 商品页图库覆盖层
 │  ├─ content-relay.js            # 售后同源转发
 │  └─ lib/                        # shop / report / dashboard / ratings / missions / annotate / cron / update
-├─ docs/                          # 展示图、隐私政策、update.json、发行说明与 mock 源文件
+├─ docs/                          # 单页官网、展示图、隐私政策、update.json、发行说明与 mock 源文件
 ├─ tools/release.js               # 打包 dist/*.zip + 生成 docs/update.json
 ├─ dist/                          # 扩展发行包（客户端下载）
 ├─ package.json / package-lock.json
