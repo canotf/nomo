@@ -1,0 +1,39 @@
+node_modules/
+
+# 本地登录态 / 会话 / Cookie（绝不入库）
+erp_cookies.json
+*.cookie
+cookies*.json
+
+# 本地数据库与备份（含账号密码）
+*.db
+*.db-wal
+*.db-shm
+*.bak
+
+# 仅本机使用的内部文件（不随仓库分发）
+_archive/
+admin/
+.learnings/
+AGENTS.md
+启动说明.md
+妙手ERP_*.md
+scripts/
+start-work.*
+start-chrome.ps1
+stop-work.*
+show-chrome.js
+erp_cookies.json
+
+# 第三方字体（版权原因不分发）
+extension/lib/simhei.ttf
+
+# 日志与系统文件
+*.log
+.DS_Store
+Thumbs.db
+extension.zip
+
+# 自动化 Chrome Profile（含登录态）
+.cache/
+profiles/

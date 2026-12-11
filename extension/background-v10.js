@@ -1,0 +1,738 @@
+// NOMO — 纯插件版后台
+// 一个浏览器 = 一个店铺；所有数据用当前浏览器 Cookie 直连对应平台接口
+// 通知：飞书机器人（每个浏览器单独配置 webhook）
+import { annotatePdfBase64 } from './lib/annotate.js';
+import { buildShopReport } from './lib/report.js';
+import { buildDashboard } from './lib/dashboard.js';
+import { getShopProfile, detectProfileDetailed } from './lib/shop.js';
+import { cronMatches } from './lib/cron.js';
+import { fetchReturnCounts } from './lib/returns.js';
+import { fetchUnrepliedRatings, fetchLatestRatings } from './lib/ratings.js';
+import { fetchMissions } from './lib/missions.js';
+
+const CHAT_ALARM = 'tts-chat';
+const REPORT_ALARM = 'tts-report';
+const RETURNS_ALARM = 'tts-returns';
+const RATINGS_ALARM = 'tts-ratings';
+
+/* ---------------- 通知 ---------------- */
+async function notifyConfig() {
+  const { notify } = await chrome.storage.local.get('notify');
+  return Object.assign({ url: '', enabled: true }, notify || {});
+}
+
+async function sendNotify(text) {
+  const cfg = await notifyConfig();
+  if (!cfg.enabled) return { ok: false, error: 'DISABLED' };
+  if (!cfg.url) return { ok: false, error: 'NO_WEBHOOK' };
+  try {
+    const r = await fetch(cfg.url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ msg_type: 'text', content: { text } }),
+    });
+    const t = await r.text();
+    return { ok: r.ok, status: r.status, sample: t.slice(0, 120) };
+  } catch (e) {
+    return { ok: false, error: String(e.message || e) };
+  }
+}
+
+/* ---------------- 飞书应用上传图片（评价卡片） ---------------- */
+let feishuTokenCache = { key: '', token: '', exp: 0 };
+
+async function feishuToken(cfg) {
+  const appId = String((cfg && cfg.appId) || '').trim();
+  const appSecret = String((cfg && cfg.appSecret) || '').trim();
+  if (!appId || !appSecret) return '';
+  const key = appId + ':' + appSecret;
+  if (feishuTokenCache.key === key && Date.now() < feishuTokenCache.exp) return feishuTokenCache.token;
+  try {
+    const r = await fetch('https://open.feishu.cn/open-apis/auth/v3/tenant_access_token/internal', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ app_id: appId, app_secret: appSecret }),
+    });
+    const j = await r.json();
+    if (j && j.code === 0 && j.tenant_access_token) {
+      const exp = Date.now() + Math.max(60, Number(j.expire || 7200) - 300) * 1000;
+      feishuTokenCache = { key, token: j.tenant_access_token, exp };
+      return j.tenant_access_token;
+    }
+  } catch (e) {
+    /* ignore */
+  }
+  return '';
+}
+
+async function feishuImageKey(token, url) {
+  if (!token || !url) return '';
+  try {
+    const r = await fetch(url);
+    if (!r.ok) return '';
+    const buf = await r.arrayBuffer();
+    if (!buf.byteLength || buf.byteLength > 9.5 * 1024 * 1024) return '';
+    const type = r.headers.get('content-type') || 'image/jpeg';
+    const fd = new FormData();
+    fd.append('image_type', 'message');
+    fd.append('image', new Blob([buf], { type }), 'review.jpg');
+    const u = await fetch('https://open.feishu.cn/open-apis/im/v1/images', {
+      method: 'POST',
+      headers: { authorization: 'Bearer ' + token },
+      body: fd,
+    });
+    const j = await u.json();
+    return j && j.code === 0 && j.data ? j.data.image_key : '';
+  } catch (e) {
+    return '';
+  }
+}
+
+async function sendFeishuCard(card) {
+  const cfg = await notifyConfig();
+  if (!cfg.enabled) return { ok: false, error: 'DISABLED' };
+  if (!cfg.url) return { ok: false, error: 'NO_WEBHOOK' };
+  try {
+    const r = await fetch(cfg.url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ msg_type: 'interactive', card }),
+    });
+    const t = await r.text();
+    let j = null;
+    try {
+      j = JSON.parse(t);
+    } catch (e) {
+      /* ignore */
+    }
+    const ok = r.ok && (!j || j.code === 0 || j.StatusCode === 0);
+    return { ok, status: r.status, sample: t.slice(0, 160) };
+  } catch (e) {
+    return { ok: false, error: String(e.message || e) };
+  }
+}
+
+function orderUrlOf(id) {
+  return `https://seller.tiktokshopglobalselling.com/order/detail?order_no=${encodeURIComponent(id)}&shop_region=TH`;
+}
+
+function reviewImagesRow(keys) {
+  return {
+    tag: 'column_set',
+    flex_mode: 'none',
+    horizontal_spacing: '4px',
+    margin: '0px',
+    columns: keys.map((k, i) => ({
+      tag: 'column',
+      width: 'auto',
+      elements: [
+        {
+          tag: 'img',
+          img_key: k,
+          size: '96px 96px',
+          scale_type: 'crop_center',
+          preview: true,
+          margin: '0px',
+          alt: { tag: 'plain_text', content: `评价图片 ${i + 1}` },
+        },
+      ],
+    })),
+  };
+}
+
+function skuRow(productKey, sku) {
+  const cols = [
+    { tag: 'column', width: 'auto', elements: [{ tag: 'markdown', content: '**SKU：**', text_size: 'normal_v2', margin: '0px' }] },
+  ];
+  if (productKey) {
+    cols.push({
+      tag: 'column',
+      width: 'auto',
+      elements: [
+        {
+          tag: 'img',
+          img_key: productKey,
+          size: '52px 52px',
+          scale_type: 'crop_center',
+          preview: true,
+          margin: '0px',
+          alt: { tag: 'plain_text', content: '商品图片' },
+        },
+      ],
+    });
+  }
+  cols.push({
+    tag: 'column',
+    width: 'weighted',
+    weight: 4,
+    vertical_align: 'center',
+    elements: [{ tag: 'markdown', content: sku || '—', text_size: 'normal_v2', margin: '0px' }],
+  });
+  return { tag: 'column_set', flex_mode: 'none', horizontal_spacing: '6px', margin: '0px', columns: cols };
+}
+
+async function reviewCard(cfg, shop, review) {
+  const token = await feishuToken(cfg);
+  const orderUrl = review.orderId ? orderUrlOf(review.orderId) : '';
+  const star = Math.max(1, Math.min(5, Number(review.star) || 0));
+  const stars = '★'.repeat(star) + '☆'.repeat(5 - star);
+  const text = String(review.text || '').trim().slice(0, 300) || '（无文字评价）';
+
+  const elements = [];
+  const meta = [];
+  if (review.reviewTime) {
+    const ts = Number(review.reviewTime) || 0;
+    const ms = ts > 1e12 ? ts : ts * 1000;
+    const d = new Date(ms);
+    const p2 = (n) => String(n).padStart(2, '0');
+    const t = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}`;
+    meta.push(`时间：${t}`);
+  }
+  if (orderUrl) meta.push(`**订单号**：[${review.orderId}](${orderUrl})`);
+  meta.push(`**评分**：${stars}${review.user ? `　用户：${review.user}` : ''}`);
+  elements.push({ tag: 'markdown', content: meta.join('\n'), text_size: 'normal_v2', margin: '0px' });
+
+  elements.push({ tag: 'markdown', content: `评价：${text}`, text_size: 'normal_v2', margin: '0px' });
+
+  // 评价图片（跟在评价内容后面，96px 小图）
+  const imgs = (review.images || []).slice(0, 3);
+  const keys = [];
+  if (token) {
+    for (const u of imgs) keys.push(await feishuImageKey(token, u));
+  }
+  const uploaded = keys.filter(Boolean);
+  if (uploaded.length) {
+    elements.push(reviewImagesRow(uploaded));
+  } else if (imgs.length) {
+    elements.push({
+      tag: 'markdown',
+      content: imgs.map((u, i) => `[评价图片${i + 1}](${u})`).join('　'),
+      text_size: 'normal_v2',
+      margin: '0px',
+    });
+  }
+
+  // SKU 行：SKU：[商品小图] [SKU 名]
+  const productKey = token && review.productImg ? await feishuImageKey(token, review.productImg) : '';
+  let skuText = review.sku || '—';
+  if (!productKey && review.productImg) skuText += `　[商品图](${review.productImg})`;
+  elements.push(skuRow(productKey, skuText));
+
+  elements.push({
+    tag: 'markdown',
+    content: `**订单总金额**：${review.orderTotal || '—'}`,
+    text_size: 'normal_v2',
+    margin: '0px',
+  });
+
+  const color = star >= 5 ? 'green' : star >= 3 ? 'yellow' : 'red';
+  return {
+    schema: '2.0',
+    config: { update_multi: true, enable_forward: true },
+    header: { title: { tag: 'plain_text', content: `${shop} 新评价 ${stars}` }, template: color },
+    body: {
+      direction: 'vertical',
+      padding: '6px 12px 6px 12px',
+      vertical_spacing: '4px',
+      elements,
+    },
+  };
+}
+
+async function sendTestReviewCard() {
+  const p = await getShopProfile();
+  if (!p || !p.sellerId) return { ok: false, error: 'NO_SHOP' };
+  const r = await fetchLatestRatings({ withMedia: true });
+  if (!r || !r.ok || !r.items || !r.items.length) return { ok: false, error: 'NO_REVIEW' };
+  const card = await reviewCard(await notifyConfig(), p.shopName || p.sellerId, r.items[0]);
+  const sent = await sendFeishuCard(card);
+  return Object.assign({}, sent, { card });
+}
+
+/* ---------------- 聊天未读 ---------------- */
+async function pollChat() {
+  const p = await getShopProfile();
+  if (!p || !p.sellerId) return;
+  const seller = p.sellerId;
+  const shop = p.shopName || p.sellerId;
+  const base = 'https://api16-normal-sg.tiktokshopglobalselling.com/api/v1/shop_im/shop/conversation';
+  try {
+    const [c, l] = await Promise.all([
+      fetch(`${base}/get_wait_user_count?oec_seller_id=${seller}`, { credentials: 'include' }).then((r) => r.json()),
+      fetch(`${base}/list_customer_service_conversation?oec_seller_id=${seller}&size=50`, { credentials: 'include' }).then((r) => r.json()),
+    ]);
+    const total = Number((c && c.data && c.data.shop_wait_user_count) || 0);
+    const infos = (l && l.data && l.data.conversation_infos) || [];
+    const rows = [];
+    for (const cv of infos) {
+      let n = 0;
+      for (const k of ['unread_count', 'unread_num', 'unread_msg_count', 'not_read_count', 'unread']) {
+        if (cv[k] != null && Number.isFinite(Number(cv[k]))) {
+          n = Number(cv[k]);
+          break;
+        }
+      }
+      if (n > 0) {
+        const name = cv.buyer_nickname || cv.customer_name || cv.im_buyer_id || '买家';
+        rows.push({ name: String(name).slice(0, 30), count: n });
+      }
+    }
+    const prev = (await chrome.storage.local.get('chatState')).chatState || { total: 0 };
+    await chrome.storage.local.set({ chatState: { shop, total, rows, at: Date.now() } });
+    if (total > Number(prev.total || 0) && rows.length) {
+      const lines = rows.sort((a, b) => b.count - a.count).slice(0, 10).map((r) => `${r.name}：${r.count} 条`).join('\n');
+      await sendNotify(`【${shop}】${rows.length} 人发来 ${total} 条未读\n${lines}`);
+    }
+  } catch (e) {
+    /* 未登录/网络异常时静默 */
+  }
+}
+
+/* ---------------- 日报 ---------------- */
+async function sendReportNow() {
+  const p = await getShopProfile();
+  if (!p || !p.sellerId) return { ok: false, error: 'NO_SHOP' };
+  try {
+    const text = await buildShopReport(p.shopName || p.sellerId);
+    const r = await sendNotify(text);
+    await chrome.storage.local.set({ lastReport: { at: new Date().toISOString(), text, ok: !!r.ok } });
+    return r;
+  } catch (e) {
+    return { ok: false, error: String(e.message || e).slice(0, 120) };
+  }
+}
+
+async function maybeReport() {
+  const now = new Date();
+  const { reportCron } = await chrome.storage.local.get('reportCron');
+  const expr = reportCron || '0 8-23 * * *';
+  if (!cronMatches(expr, now)) return;
+  const key = now.toISOString().slice(0, 16);
+  const { lastReportAt } = await chrome.storage.local.get('lastReportAt');
+  if (lastReportAt === key) return;
+  await chrome.storage.local.set({ lastReportAt: key });
+  await sendReportNow();
+}
+
+/* ---------------- 售后数量 ---------------- */
+async function returnsViaTab(seller) {
+  if (!seller) return null;
+  try {
+    const tabs = await chrome.tabs.query({ url: 'https://seller.tiktokshopglobalselling.com/*' });
+    if (!tabs.length) return null;
+    const tabId = tabs[0].id;
+
+    // 1) 优先用已注入的内容脚本
+    const viaScript = await new Promise((resolve) => {
+      chrome.tabs.sendMessage(tabId, { type: 'returns-counts', seller }, (r) => {
+        if (chrome.runtime.lastError) return resolve(null);
+        resolve(r || null);
+      });
+    });
+    if (viaScript && viaScript.ok) return viaScript;
+
+    // 2) 内容脚本没注入（页面是在插件更新前打开的）→ 按需注入再查
+    if (!chrome.scripting || !chrome.scripting.executeScript) return null;
+    const [res] = await chrome.scripting.executeScript({
+      target: { tabId },
+      func: async (sellerId) => {
+        const base = 'https://api16-normal-sg.tiktokshopglobalselling.com/api/v1/reverse';
+        const qs = `locale=zh-CN&language=zh-CN&oec_seller_id=${sellerId}&aid=6556&app_name=i18n_ecom_shop`;
+        const fetchIds = async (tab) => {
+          const ids = [];
+          const aliases = [];
+          let total = 0;
+          for (let page = 0; page < 10; page++) {
+            const r = await fetch(`${base}/component/orders/list?${qs}`, {
+              method: 'POST',
+              credentials: 'include',
+              headers: { 'content-type': 'application/json', accept: 'application/json' },
+              body: JSON.stringify({
+                search_condition: { tab: { str_value_list: [tab] } },
+                pagination_type: 0,
+                offset: page * 50,
+                count: 50,
+                component_version: 'hit_ui_opt',
+              }),
+            });
+            const j = await r.json();
+            if (!j || j.code !== 0) throw new Error('API_' + ((j && j.code) || 'ERR'));
+            const d = j.data || {};
+            total = Number(d.total || 0);
+            const cards = d.cards || [];
+            for (const c of cards) {
+              const biz = c.biz_data || {};
+              const rev = biz.reverse_main_order_id ? String(biz.reverse_main_order_id) : '';
+              const main = biz.main_order_id ? String(biz.main_order_id) : '';
+              if (rev) aliases.push(rev);
+              if (main) aliases.push(main);
+              const id = rev || main;
+              if (id) ids.push(id);
+            }
+            if (!cards.length || ids.length >= total) break;
+          }
+          return { ids: [...new Set(ids)], aliases: [...new Set(aliases)], total };
+        };
+        try {
+          const [merchant, platform] = await Promise.all([fetchIds('800'), fetchIds('900')]);
+          return { ok: true, merchant, platform };
+        } catch (e) {
+          return { ok: false, error: String(e.message || e) };
+        }
+      },
+      args: [seller],
+    });
+    return res && res.result ? res.result : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+async function pollReturns() {
+  const p = await getShopProfile();
+  if (!p || !p.sellerId) return;
+  const shop = p.shopName || p.sellerId;
+
+  // 优先通过卖家页面的内容脚本查询（避开 CORS）
+  let r = await returnsViaTab(p.sellerId);
+  // 查询失败/没有卖家页时直接跳过：以前这里会把 read 清空，
+  // 下一次查询成功就把同一批售后当成「新售后」再提醒一次（刷新插件必复现）
+  if (!r || r.ok !== true) return;
+
+  const mList = r.merchant || {};
+  const pList = r.platform || {};
+  const merchantIds = mList.ids || [];
+  const platformIds = pList.ids || [];
+
+  const st = await chrome.storage.local.get(['returnsState']);
+  const prev = st.returnsState || {};
+  const isFirst = !st.returnsState;
+
+  // 已读集合只增不减：订单状态变化会换 ID（reverse_main_order_id ⇄ main_order_id），
+  // 之前每次按当前列表裁剪已读，导致换 ID 后被当成新售后重复提醒
+  const readSet = new Set((prev.read || []).filter(Boolean));
+  if (isFirst) {
+    for (const id of [...merchantIds, ...platformIds, ...(mList.aliases || []), ...(pList.aliases || [])]) readSet.add(id);
+  }
+
+  const unreadMerchant = merchantIds.filter((id) => !readSet.has(id));
+  const unreadPlatform = platformIds.filter((id) => !readSet.has(id));
+  const unread = unreadMerchant.length + unreadPlatform.length;
+
+  const next = {
+    shop,
+    at: Date.now(),
+    merchant: {
+      ids: merchantIds,
+      aliases: mList.aliases || [],
+      count: Number(mList.total) || merchantIds.length,
+    },
+    platform: {
+      ids: platformIds,
+      aliases: pList.aliases || [],
+      count: Number(pList.total) || platformIds.length,
+    },
+    read: [...readSet].slice(-4000),
+    unread,
+  };
+  await chrome.storage.local.set({ returnsState: next });
+
+  const prevUnread = Number(prev.unread || 0);
+  if (!isFirst && unread > prevUnread) {
+    await sendNotify(
+      `【${shop}】售后需要处理\n待商家处理：${merchantIds.length} 单（新 ${unreadMerchant.length}）\n待客户处理：${platformIds.length} 单（新 ${unreadPlatform.length}）`
+    );
+  }
+}
+
+async function ackReturns() {
+  const st = await chrome.storage.local.get(['returnsState']);
+  const cur = st.returnsState;
+  if (!cur) return;
+  const m = cur.merchant || {};
+  const pf = cur.platform || {};
+  const all = [...(m.ids || []), ...(m.aliases || []), ...(pf.ids || []), ...(pf.aliases || [])];
+  cur.read = [...new Set([...(cur.read || []), ...all])].slice(-4000);
+  cur.unread = 0;
+  await chrome.storage.local.set({ returnsState: cur });
+}
+
+/* ---------------- 未回复评价（飞书提醒） ---------------- */
+async function pollRatings() {
+  const p = await getShopProfile();
+  if (!p || !p.sellerId) return;
+
+  const r = await fetchUnrepliedRatings({ withMedia: true }).catch(() => null);
+  if (!r || !r.ok) return;
+
+  const ids = (r.items || []).map((x) => x.id).filter(Boolean);
+  const st = await chrome.storage.local.get('ratingsState');
+  const prev = st.ratingsState;
+  const now = Date.now();
+
+  // 第一次只记录，不推送
+  if (!prev) {
+    await chrome.storage.local.set({ ratingsState: { ids, count: r.count, at: now } });
+    return;
+  }
+
+  const prevIds = new Set(prev.ids || []);
+  const fresh = (r.items || []).filter((x) => x.id && !prevIds.has(x.id));
+  const increased = Number(r.count) > Number(prev.count || 0);
+
+  if (increased || fresh.length) {
+    const shop = p.shopName || p.sellerId;
+    const cfg = await notifyConfig();
+    const targets = (fresh.length ? fresh : r.items || []).slice(0, 3);
+    let sent = 0;
+    for (const item of targets) {
+      try {
+        const card = await reviewCard(cfg, shop, item);
+        const rr = await sendFeishuCard(card);
+        if (rr.ok) sent++;
+      } catch (e) {
+        /* 单条失败继续 */
+      }
+    }
+    // 卡片发送失败（或没有可发的条目）时退回纯文本，保证不漏通知
+    if (!sent) {
+      const lines = targets
+        .map((x) => `${'★'.repeat(Math.max(1, Math.min(5, x.star || 0)))} ${(x.product || '').slice(0, 24)}`)
+        .join('\n');
+      await sendNotify(`【${shop}】有 ${r.count} 条评价待回复${lines ? '\n' + lines : ''}`);
+    }
+  }
+
+  await chrome.storage.local.set({ ratingsState: { ids, count: r.count, at: now } });
+}
+
+/* ---------------- 启动 ---------------- */
+function ensureAlarms() {
+  chrome.alarms.create(CHAT_ALARM, { periodInMinutes: 1, delayInMinutes: 0.2 });
+  chrome.alarms.create(REPORT_ALARM, { periodInMinutes: 1, delayInMinutes: 0.4 });
+  chrome.alarms.create(RETURNS_ALARM, { periodInMinutes: 3, delayInMinutes: 0.6 });
+  chrome.alarms.create(RATINGS_ALARM, { periodInMinutes: 5, delayInMinutes: 0.8 });
+}
+
+// 插件更新/重载后，已打开的妙手页面不会自动注入内容脚本 → 面单标注、按钮都失效
+// 处理方式：页面上有最新版本标记 → 跳过；有旧版本标记 → 刷新页面（旧钩子无法卸载）；
+// 没有任何标记（页面打开时插件还没装/没更新）→ 直接补注入。
+async function injectErpHooks() {
+  if (!chrome.scripting || !chrome.scripting.executeScript) return;
+  const ver = chrome.runtime.getManifest().version;
+  try {
+    const tabs = await chrome.tabs.query({ url: 'https://erp.91miaoshou.com/*' });
+    for (const t of tabs) {
+      if (!t.id) continue;
+      let cur = null;
+      try {
+        const [r] = await chrome.scripting.executeScript({
+          target: { tabId: t.id },
+          world: 'ISOLATED',
+          func: () => document.documentElement.getAttribute('data-tts-ext-ver'),
+        });
+        cur = r && r.result;
+      } catch (e) {
+        continue;
+      }
+
+      if (cur === ver) continue;
+
+      // 没有版本标记时再确认一下页面里是不是还留着旧钩子（旧版本不写版本标记）
+      let hasHook = false;
+      try {
+        const [r2] = await chrome.scripting.executeScript({
+          target: { tabId: t.id },
+          world: 'MAIN',
+          func: () => !!(window.__ttsWaybillHook || window.__ttsBatchApply),
+        });
+        hasHook = !!(r2 && r2.result);
+      } catch (e) {
+        continue;
+      }
+
+      if (cur || hasHook) {
+        // 旧版本的钩子还在页面里，刷一次最干净
+        await chrome.tabs.reload(t.id).catch(() => {});
+        continue;
+      }
+
+      await chrome.scripting
+        .executeScript({ target: { tabId: t.id }, files: ['content-bridge.js'], world: 'ISOLATED' })
+        .catch(() => {});
+      await chrome.scripting
+        .executeScript({ target: { tabId: t.id }, files: ['content-erp.js'], world: 'MAIN' })
+        .catch(() => {});
+      await chrome.scripting
+        .executeScript({ target: { tabId: t.id }, files: ['content-erp-batch.js'], world: 'MAIN' })
+        .catch(() => {});
+    }
+  } catch (e) {
+    /* ignore */
+  }
+}
+
+chrome.runtime.onInstalled.addListener(() => {
+  ensureAlarms();
+  injectErpHooks();
+  getShopProfile().then(() => {
+    pollChat();
+    pollReturns();
+    pollRatings();
+  });
+});
+chrome.runtime.onStartup.addListener(() => {
+  ensureAlarms();
+  injectErpHooks();
+  getShopProfile().then(() => {
+    pollChat();
+    pollReturns();
+    pollRatings();
+  });
+});
+
+// 后台每次被唤醒时也检查一遍（插件被手动重载时 onInstalled 不一定触发）
+injectErpHooks();
+
+chrome.alarms.onAlarm.addListener((a) => {
+  if (a.name === CHAT_ALARM) pollChat();
+  if (a.name === REPORT_ALARM) maybeReport();
+  if (a.name === RETURNS_ALARM) pollReturns();
+  if (a.name === RATINGS_ALARM) pollRatings();
+});
+
+/* ---------------- 消息 ---------------- */
+chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+  if (!msg || !msg.type) return false;
+
+  if (msg.type === 'chat-badge') {
+    setChatBadge(msg.store, msg.total);
+    sendResponse({ ok: true });
+    return false;
+  }
+
+  if (msg.type === 'notify-config') {
+    (async () => {
+      if (msg.notify) await chrome.storage.local.set({ notify: msg.notify });
+      sendResponse({ ok: true, notify: await notifyConfig() });
+    })();
+    return true;
+  }
+
+  if (msg.type === 'notify-test') {
+    sendNotify(`NOMO 测试消息 ${new Date().toLocaleString('zh-CN', { hour12: false })}`)
+      .then((r) => sendResponse(r))
+      .catch((e) => sendResponse({ ok: false, error: String(e.message || e) }));
+    return true;
+  }
+
+  if (msg.type === 'dashboard') {
+    (async () => {
+      try {
+        const p = await getShopProfile();
+        if (!p || !p.sellerId) return sendResponse({ ok: false, error: 'NO_SHOP' });
+        const data = await buildDashboard(p.shopName || p.sellerId);
+        sendResponse({ ok: true, data });
+      } catch (e) {
+        sendResponse({ ok: false, error: String(e.message || e) });
+      }
+    })();
+    return true;
+  }
+
+  if (msg.type === 'report-now') {
+    sendReportNow()
+      .then((r) => sendResponse(r || { ok: true }))
+      .catch((e) => sendResponse({ ok: false, error: String(e.message || e) }));
+    return true;
+  }
+
+  if (msg.type === 'chat-poll') {
+    pollChat().then(() => sendResponse({ ok: true }));
+    return true;
+  }
+
+  if (msg.type === 'detect-shop') {
+    getShopProfile(0).then((p) => sendResponse({ ok: !!(p && p.sellerId), shop: p ? p.shopName || p.sellerId : null }));
+    return true;
+  }
+
+  if (msg.type === 'shop-diag') {
+    detectProfileDetailed()
+      .then(async (d) => {
+        if (d.profile) {
+          await chrome.storage.local.set({
+            shopProfile: d.profile,
+            shopName: d.profile.shopName || d.profile.sellerId,
+            shopDetectedAt: d.profile.at,
+          });
+        }
+        chrome.storage.local.set({ shopDiag: { at: Date.now(), ...d } });
+        sendResponse({ ok: true, ...d });
+      })
+      .catch((e) => sendResponse({ ok: false, error: String(e.message || e) }));
+    return true;
+  }
+
+  if (msg.type === 'returns-ack') {
+    ackReturns().then(() => sendResponse({ ok: true }));
+    return true;
+  }
+
+  if (msg.type === 'returns-now') {
+    pollReturns().then(() => sendResponse({ ok: true }));
+    return true;
+  }
+
+  if (msg.type === 'ratings-poll') {
+    pollRatings().then(() => sendResponse({ ok: true }));
+    return true;
+  }
+
+  if (msg.type === 'ratings-test-card') {
+    sendTestReviewCard()
+      .then((r) => sendResponse(r))
+      .catch((e) => sendResponse({ ok: false, error: String((e && e.message) || e) }));
+    return true;
+  }
+
+  if (msg.type === 'discount-context') {
+    (async () => {
+      try {
+        const p = await getShopProfile();
+        if (!p || !p.sellerId) return sendResponse({ ok: false, error: 'NO_SHOP' });
+        let task = null;
+        try {
+          const m = await fetchMissions();
+          if (m && m.ok) task = (m.items || []).find((x) => /商品折扣/.test(x.title || '')) || null;
+        } catch (e) {
+          /* 任务读不到时由页面按 50 个处理 */
+        }
+        sendResponse({ ok: true, sellerId: p.sellerId, shopName: p.shopName || '', task });
+      } catch (e) {
+        sendResponse({ ok: false, error: String((e && e.message) || e) });
+      }
+    })();
+    return true;
+  }
+
+  if (msg.type === 'annotate-pdf') {
+    annotatePdfBase64(msg.pdfBase64, msg.markers || [])
+      .then((r) => sendResponse({ ok: true, ...r }))
+      .catch((e) => sendResponse({ ok: false, error: String((e && e.message) || e).slice(0, 200) }));
+    return true;
+  }
+
+  return false;
+});
+
+/* ---------------- 角标 ---------------- */
+async function setChatBadge(store, total) {
+  try {
+    const n = Number(total) || 0;
+    await chrome.action.setBadgeText({ text: n ? String(n) : '' });
+    await chrome.action.setBadgeBackgroundColor({ color: n ? '#e05a5a' : '#16a34a' });
+  } catch (e) {
+    /* ignore */
+  }
+}

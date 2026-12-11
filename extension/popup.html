@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header>
+      <span id="dot" class="dot"></span>
+      <span class="title">NOMO</span>
+      <span id="shop-name" class="shop-tag">识别中…</span>
+      <span id="updated" class="meta">—</span>
+      <button id="settings" title="设置">⚙</button>
+      <button id="theme" title="切换主题">◐</button>
+      <button id="side" title="在侧边栏打开">▤</button>
+      <button id="refresh" title="刷新">↻</button>
+    </header>
+
+    <section>
+      <h2>客户消息 <span id="chat-badge" class="pill">—</span><span class="spin" data-spin="chat"></span></h2>
+      <div id="chat" class="rows"></div>
+    </section>
+
+    <section id="returns-section" style="display: none">
+      <h2>
+        售后 <span id="returns-badge" class="pill">—</span>
+        <span class="h2-links">
+          <a id="returns-open">查看售后列表</a>
+          <a id="returns-ack">全部已读</a>
+        </span>
+        <span class="spin" data-spin="returns"></span>
+      </h2>
+      <div id="returns" class="rows"></div>
+    </section>
+
+    <section>
+      <h2>今日广告<span class="spin" data-spin="ads"></span></h2>
+      <div id="ads" class="rows"></div>
+    </section>
+
+    <section>
+      <h2>秒杀倒计时<span class="spin" data-spin="seckill"></span></h2>
+      <div id="seckill" class="rows"></div>
+    </section>
+
+    <section id="ratings-section" style="display: none">
+      <h2>
+        商品评价 <span id="ratings-badge" class="pill hot">—</span>
+        <span class="h2-links"><a id="ratings-open">去回复</a></span>
+        <span class="spin" data-spin="ratings"></span>
+      </h2>
+      <div id="ratings" class="rows"></div>
+    </section>
+
+    <section>
+      <h2>妙手订单<span class="spin" data-spin="orders"></span></h2>
+      <div id="orders" class="kpis"></div>
+    </section>
+
+    <section>
+      <h2>余额 / 预算<span class="spin" data-spin="wallet"></span></h2>
+      <div id="wallet" class="rows"></div>
+    </section>
+
+    <section id="notify-section">
+      <h2>飞书通知<span class="spin" data-spin="notify"></span></h2>
+      <input id="notify-url" type="text" placeholder="粘贴飞书机器人 webhook 地址" />
+      <div class="inline">
+        <button id="notify-save">保存地址</button>
+        <button id="notify-test">测试</button>
+        <button id="report-now">发一次日报</button>
+      </div>
+      <div class="hint" id="notify-hint">未配置时不会推送任何消息</div>
+    </section>
+
+    <section id="missions-section" style="display: none">
+      <h2>
+        店铺任务 <span id="missions-badge" class="pill hot">—</span>
+        <span class="h2-links"><a id="missions-open">全部任务</a></span>
+        <span class="spin" data-spin="missions"></span>
+      </h2>
+      <div id="missions" class="rows"></div>
+    </section>
+
+    <script src="popup.js"></script>
+  </body>
+</html>

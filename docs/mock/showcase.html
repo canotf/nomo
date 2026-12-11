@@ -1,0 +1,596 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>NOMO — 产品展示图</title>
+    <link rel="stylesheet" href="../../extension/popup.css" />
+    <style>
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        width: 1120px !important;
+        height: 1000px;
+        overflow: hidden;
+        background: #08090d;
+        font-family: Inter, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+        color: #e6e8ee;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      .stage {
+        position: relative;
+        width: 1120px;
+        height: 1000px;
+        background:
+          radial-gradient(720px 440px at 88% 4%, rgba(124, 58, 237, 0.18), transparent 68%),
+          radial-gradient(620px 420px at 4% 100%, rgba(37, 244, 238, 0.08), transparent 70%),
+          linear-gradient(180deg, #0b0d12 0%, #090b10 100%);
+        overflow: hidden;
+      }
+      .stage::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background-image:
+          linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+          linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+        background-size: 32px 32px;
+        mask-image: radial-gradient(circle at 50% 40%, #000 0%, transparent 78%);
+        pointer-events: none;
+      }
+
+      .label {
+        position: absolute;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.12em;
+        color: #6f788c;
+        text-transform: uppercase;
+      }
+      .label i {
+        width: 5px;
+        height: 5px;
+        border-radius: 50%;
+        background: #7c3aed;
+        box-shadow: 0 0 10px rgba(124, 58, 237, 0.8);
+      }
+      .label b {
+        color: #aab2c4;
+        font-weight: 700;
+        letter-spacing: 0.02em;
+      }
+
+      /* ---------------- browser window ---------------- */
+      .browser {
+        position: absolute;
+        left: 56px;
+        top: 62px;
+        width: 392px;
+        height: 882px;
+        border-radius: 18px;
+        background: #0f1115;
+        border: 1px solid #262c3a;
+        box-shadow:
+          0 40px 100px rgba(0, 0, 0, 0.65),
+          0 0 0 1px rgba(255, 255, 255, 0.02) inset;
+        overflow: hidden;
+      }
+      .chrome-bar {
+        height: 42px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 0 14px;
+        background: linear-gradient(180deg, #151923, #11141b);
+        border-bottom: 1px solid #222836;
+      }
+      .dots {
+        display: flex;
+        gap: 6px;
+      }
+      .dots i {
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        background: #2c3342;
+      }
+      .dots i:nth-child(1) {
+        background: #7c3aed;
+        opacity: 0.8;
+      }
+      .dots i:nth-child(2) {
+        background: #e8a33d;
+        opacity: 0.65;
+      }
+      .dots i:nth-child(3) {
+        background: #2fbf71;
+        opacity: 0.6;
+      }
+      .addr {
+        flex: 1;
+        height: 24px;
+        border-radius: 8px;
+        background: #0c0e13;
+        border: 1px solid #222836;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 0 10px;
+        font-size: 10.5px;
+        color: #7d859a;
+      }
+      .addr .ext {
+        width: 13px;
+        height: 13px;
+        border-radius: 4px;
+        background: linear-gradient(135deg, #7c3aed, #a78bfa);
+        box-shadow: 0 0 8px rgba(124, 58, 237, 0.5);
+      }
+
+      .popup {
+        width: 340px;
+        margin: 0 auto;
+        padding: 8px 12px 12px;
+      }
+      .popup header {
+        margin-bottom: 7px;
+      }
+      .popup section {
+        margin-bottom: 6px;
+      }
+      .popup h2 {
+        margin-bottom: 4px;
+      }
+      .popup .mission .m-claim {
+        margin-top: 5px;
+      }
+
+      /* ---------------- feishu card ---------------- */
+      .feishu {
+        position: absolute;
+        left: 566px;
+        top: 88px;
+        width: 498px;
+        border-radius: 10px;
+        background: #ffffff;
+        color: #1f2328;
+        box-shadow: 0 30px 70px rgba(0, 0, 0, 0.55);
+        overflow: hidden;
+      }
+      .fs-head {
+        height: 52px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 0 18px;
+        background: linear-gradient(135deg, #2ea121, #34a853);
+        color: #fff;
+        font-size: 15px;
+        font-weight: 700;
+      }
+      .fs-head .badge {
+        margin-left: auto;
+        font-size: 11px;
+        font-weight: 600;
+        background: rgba(255, 255, 255, 0.18);
+        border-radius: 999px;
+        padding: 3px 10px;
+      }
+      .fs-body {
+        padding: 14px 16px 16px;
+        font-size: 12.5px;
+        line-height: 1.75;
+      }
+      .fs-line {
+        display: flex;
+        gap: 8px;
+        color: #3c4149;
+      }
+      .fs-line b {
+        color: #1f2328;
+        font-weight: 600;
+        flex: none;
+      }
+      .fs-line a {
+        color: #245bdb;
+        text-decoration: none;
+      }
+      .stars {
+        color: #ff8800;
+        letter-spacing: 1px;
+        font-weight: 600;
+      }
+      .muted {
+        color: #8a909a;
+      }
+      .fs-review {
+        margin: 7px 0 8px;
+        color: #1f2328;
+      }
+      .fs-imgs {
+        display: flex;
+        gap: 6px;
+        margin-bottom: 9px;
+      }
+      .fs-imgs i {
+        width: 78px;
+        height: 78px;
+        border-radius: 6px;
+        background: linear-gradient(135deg, #dbeafe, #93c5fd);
+        position: relative;
+        overflow: hidden;
+      }
+      .fs-imgs i:nth-child(2) {
+        background: linear-gradient(135deg, #ede9fe, #c4b5fd);
+      }
+      .fs-imgs i:nth-child(3) {
+        background: linear-gradient(135deg, #dcfce7, #86efac);
+      }
+      .fs-imgs i::after {
+        content: "";
+        position: absolute;
+        left: 12px;
+        bottom: 12px;
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        background: rgba(255, 255, 255, 0.55);
+        box-shadow: 22px -10px 0 -4px rgba(255, 255, 255, 0.45);
+      }
+      .fs-sku {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 7px 9px;
+        border-radius: 8px;
+        background: #f5f6f8;
+        margin-bottom: 7px;
+        font-size: 12px;
+        color: #3c4149;
+      }
+      .fs-sku .thumb {
+        width: 42px;
+        height: 42px;
+        border-radius: 6px;
+        background: linear-gradient(135deg, #fde68a, #f59e0b);
+        flex: none;
+      }
+      .fs-sku b {
+        color: #1f2328;
+      }
+      .fs-total {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        border-top: 1px dashed #e5e7eb;
+        padding-top: 8px;
+        margin-top: 2px;
+      }
+      .fs-total b {
+        font-size: 12.5px;
+      }
+      .fs-total span {
+        font-size: 14px;
+        font-weight: 700;
+        color: #cf1322;
+      }
+
+      /* ---------------- waybill ---------------- */
+      .waybill {
+        position: absolute;
+        left: 566px;
+        top: 566px;
+        width: 498px;
+        height: 356px;
+        border-radius: 8px;
+        background: #ffffff;
+        color: #111;
+        box-shadow: 0 26px 60px rgba(0, 0, 0, 0.55);
+        padding: 20px 24px 18px;
+        overflow: hidden;
+      }
+      .wb-top {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        border-bottom: 2px solid #111;
+        padding-bottom: 8px;
+      }
+      .wb-logo {
+        font-size: 17px;
+        font-weight: 800;
+        letter-spacing: -0.3px;
+      }
+      .wb-logo em {
+        font-style: normal;
+        color: #7c3aed;
+      }
+      .wb-meta {
+        font-size: 10px;
+        color: #555;
+        text-align: right;
+        line-height: 1.5;
+      }
+      .wb-info {
+        display: flex;
+        justify-content: space-between;
+        gap: 14px;
+        padding: 10px 0 8px;
+        font-size: 9.5px;
+        color: #222;
+      }
+      .wb-info b {
+        display: block;
+        font-size: 11px;
+        margin-bottom: 2px;
+      }
+      .wb-addr {
+        width: 58%;
+        line-height: 1.65;
+      }
+      .wb-addr span {
+        display: block;
+        height: 5px;
+        border-radius: 3px;
+        background: #e6e6e6;
+        margin: 4px 0;
+      }
+      .wb-addr span:nth-child(1) {
+        width: 92%;
+      }
+      .wb-addr span:nth-child(2) {
+        width: 74%;
+      }
+      .wb-addr span:nth-child(3) {
+        width: 84%;
+      }
+      .wb-code {
+        flex: 1;
+        text-align: right;
+        font-family: Consolas, monospace;
+      }
+      .barcode {
+        height: 46px;
+        margin: 4px 0 3px;
+        background: repeating-linear-gradient(
+          90deg,
+          #111 0 1px,
+          transparent 1px 3px,
+          #111 3px 5px,
+          transparent 5px 8px,
+          #111 8px 9px,
+          transparent 9px 12px
+        );
+      }
+      .bc-text {
+        font-family: Consolas, monospace;
+        font-size: 9px;
+        letter-spacing: 2.6px;
+        text-align: center;
+        color: #222;
+      }
+      .wb-items {
+        margin-top: 12px;
+        border-top: 1px solid #ddd;
+      }
+      .wb-item {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 6px 0;
+        border-bottom: 1px solid #eee;
+        font-size: 9.5px;
+        color: #222;
+      }
+      .wb-item b {
+        font-weight: 700;
+      }
+      .wb-sum {
+        display: flex;
+        justify-content: space-between;
+        padding-top: 7px;
+        font-family: Consolas, monospace;
+        font-size: 9px;
+        color: #444;
+      }
+      .wb-dash {
+        border-top: 1px dashed #bbb;
+        margin: 10px 0 0;
+      }
+      .wb-foot {
+        position: absolute;
+        left: 24px;
+        right: 24px;
+        bottom: 18px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+      .wb-mark {
+        font-family: Consolas, "Segoe UI", monospace;
+        font-size: 10.5px;
+        font-weight: 700;
+        color: #111;
+        letter-spacing: 0.2px;
+        padding: 4px 8px;
+        border-radius: 4px;
+        background: rgba(124, 58, 237, 0.08);
+        border: 1px dashed rgba(124, 58, 237, 0.55);
+      }
+      .auto-badge {
+        font-size: 10px;
+        font-weight: 700;
+        color: #fff;
+        background: #7c3aed;
+        border-radius: 999px;
+        padding: 4px 10px;
+        box-shadow: 0 4px 14px rgba(124, 58, 237, 0.4);
+      }
+      .auto-line {
+        position: absolute;
+        right: 24px;
+        bottom: 58px;
+        width: 76px;
+        height: 26px;
+        border-right: 1px dashed rgba(124, 58, 237, 0.55);
+        border-bottom: 1px dashed rgba(124, 58, 237, 0.55);
+        border-bottom-right-radius: 8px;
+        opacity: 0.8;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="stage">
+      <!-- browser -->
+      <div class="label" style="left: 56px; top: 34px"><i></i><b>店铺数据面板</b> / POPUP · SIDE PANEL</div>
+      <div class="browser">
+        <div class="chrome-bar">
+          <div class="dots"><i></i><i></i><i></i></div>
+          <div class="addr"><span class="ext"></span>chrome-extension://nomo/popup.html</div>
+        </div>
+        <div class="popup">
+          <header>
+            <span class="dot ok"></span>
+            <span class="title">NOMO</span>
+            <span class="shop-tag">Demo · TH</span>
+            <span class="meta">12:48</span>
+            <button title="设置">⚙</button>
+            <button title="切换主题">◐</button>
+            <button title="在侧边栏打开">▤</button>
+            <button title="刷新">↻</button>
+          </header>
+
+          <section>
+            <h2>客户消息 <span class="pill hot">7 条</span></h2>
+            <div class="rows">
+              <div class="row"><span>Lina_***</span><span class="right red">3 条</span></div>
+              <div class="row"><span>Anna_***</span><span class="right red">2 条</span></div>
+              <div class="row"><span>Mia_***</span><span class="right red">2 条</span></div>
+            </div>
+          </section>
+
+          <section>
+            <h2>
+              售后 <span class="pill hot">新 1</span>
+              <span class="h2-links"><a>查看售后列表</a><a>全部已读</a></span>
+            </h2>
+            <div class="rows">
+              <div class="row"><span>待商家处理</span><span class="right red">2 单（新 1）</span></div>
+              <div class="row"><span>待客户处理</span><span class="right">0 单</span></div>
+            </div>
+          </section>
+
+          <section>
+            <h2>今日广告</h2>
+            <div class="rows">
+              <div class="row"><span>花费</span><span class="right">$128.40 USD</span></div>
+              <div class="row"><span>订单 / 收入</span><span class="right">23 单 / $1,482.10</span></div>
+              <div class="row"><span>ROI</span><span class="right green">2.86</span></div>
+            </div>
+          </section>
+
+          <section>
+            <h2>秒杀倒计时</h2>
+            <div class="rows">
+              <div class="row"><span>Flash Sale 12.12</span><span class="right green">1天 04:12:36</span></div>
+              <div class="row"><span>晚场限时秒杀</span><span class="right red">03:12:36</span></div>
+            </div>
+          </section>
+
+          <section>
+            <h2>妙手订单</h2>
+            <div class="kpis">
+              <div class="kpi"><b>12</b><span>待打单</span></div>
+              <div class="kpi"><b>8</b><span>待发货</span></div>
+              <div class="kpi"><b>5</b><span>交运</span></div>
+              <div class="kpi"><b>31</b><span>已发货</span></div>
+            </div>
+          </section>
+
+          <section>
+            <h2>余额 / 预算</h2>
+            <div class="rows">
+              <div class="row"><span>余额</span><span class="right">$2,480.00</span></div>
+            </div>
+          </section>
+
+          <section>
+            <h2>
+              店铺任务 <span class="pill hot">3 个</span>
+              <span class="h2-links"><a>全部任务</a></span>
+            </h2>
+            <div class="mission claim">
+              <div class="m-title">完成 3 单订单，得 $5 优惠券</div>
+              <div class="m-meta">奖励 $5 · 已完成，待领取</div>
+              <button class="m-claim">去领取</button>
+            </div>
+            <div class="mission">
+              <div class="m-title">商品折扣 5 个</div>
+              <div class="m-meta">奖励 满减券 · 剩余 12 张</div>
+              <div class="m-meta">进度 2/5 · 还剩 1 天 3 小时</div>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <!-- feishu -->
+      <div class="label" style="left: 566px; top: 34px"><i></i><b>飞书即时提醒</b> / 评价卡片</div>
+      <div class="feishu">
+        <div class="fs-head">
+          新评价 ★★★★★
+          <span class="badge">Demo Store · TH</span>
+        </div>
+        <div class="fs-body">
+          <div class="fs-line"><b>时间：</b><span>2026-12-09 21:14</span></div>
+          <div class="fs-line"><b>订单号：</b><a>5778000000000000001</a></div>
+          <div class="fs-line"><b>评分：</b><span class="stars">★★★★★</span><span class="muted">用户 lina_***</span></div>
+          <div class="fs-review">质地很清爽，第二天就送到了，会回购！</div>
+          <div class="fs-imgs"><i></i><i></i><i></i></div>
+          <div class="fs-sku">
+            <span class="thumb"></span>
+            <span><b>SKU：</b>防晒喷雾 SPF50+ 150ml</span>
+          </div>
+          <div class="fs-total"><b>订单总金额</b><span>฿1,280.00</span></div>
+        </div>
+      </div>
+
+      <!-- waybill -->
+      <div class="label" style="left: 566px; top: 526px"><i></i><b>妙手面单</b> / 自动标注</div>
+      <div class="waybill">
+        <div class="wb-top">
+          <div class="wb-logo">TikTok <em>Shop</em></div>
+          <div class="wb-meta">TH · STANDARD<br />SHIP BY: 2026-12-11</div>
+        </div>
+        <div class="wb-info">
+          <div class="wb-addr">
+            <b>SHIP TO</b>
+            <span></span><span></span><span></span>
+          </div>
+          <div class="wb-code">
+            <b>ORDER NO.</b>
+            5778000000000000001<br />
+            WEIGHT 0.35 KG
+          </div>
+        </div>
+        <div class="barcode"></div>
+        <div class="bc-text">5778 1234 5678 9012 345</div>
+        <div class="wb-items">
+          <div class="wb-item"><span>防晒喷雾 SPF50+ PA++++ 150ml</span><b>x1</b></div>
+          <div class="wb-item"><span>温和卸妆水 300ml（赠品）</span><b>x2</b></div>
+        </div>
+        <div class="wb-sum"><span>2 SKU / 3 PCS</span><span>0.35 KG · TH</span></div>
+        <div class="wb-dash"></div>
+        <div class="auto-line"></div>
+        <div class="wb-foot">
+          <div class="wb-mark">SAMPLE&nbsp;&nbsp;MULTI-ORDER+ITEM&nbsp;&nbsp;2026-12-09 13:38</div>
+          <div class="auto-badge">AUTO</div>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>
