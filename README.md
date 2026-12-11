@@ -4,7 +4,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Chrome-MV3-fe2c55?style=flat-square&logo=googlechrome&logoColor=white" alt="Chrome MV3" />
-  <img src="https://img.shields.io/badge/version-0.15.0-111827?style=flat-square" alt="version" />
+  <img src="https://img.shields.io/badge/version-0.15.1-111827?style=flat-square" alt="version" />
   <img src="https://img.shields.io/badge/backend-none-0ea5e9?style=flat-square" alt="no backend" />
   <img src="https://img.shields.io/badge/Feishu-Bot-3370ff?style=flat-square" alt="Feishu" />
   <img src="https://img.shields.io/badge/license-MIT-2fbf71?style=flat-square" alt="MIT" />
@@ -413,6 +413,8 @@ nomo/
 6. 已安装的客户端会在 6 小时内或下次启动时收到更新提醒。
 
 `npm run release -- --tag` 会自动创建本地 tag；`download` 默认指向 `dist/` 的 raw 文件，如果改用 Gitee 发行版附件，把 `docs/update.json` 里的 `download` 换成附件地址即可。
+
+冒烟测试：`node tools/smoke-update.js` 会用临时 Chrome 加载扩展，验证 `update.json` 拉取、版本比较和弹窗横幅。
 
 > Gitee 的发行版页面需要登录网页或使用 API Token 创建；扩展更新提醒本身不依赖发行版页面，只要 `update.json` 和 zip 可访问即可。
 
