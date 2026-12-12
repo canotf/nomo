@@ -1,16 +1,15 @@
 // 妙手「待处理」页增强：
 //   1) 全部申请运单号：按页面当前筛选条件分页取单 → 分批调用批量申请接口（新进的单会补一轮）
-//   2) 移入待打单：只处理**用户勾选的**订单；没勾选时按钮禁用，绝不默默移全部
-// 两个按钮只在「待处理」选项卡显示，操作的是页面原有的列表数据与接口
+//   2) 移入待打单：不直接调接口，而是模拟点击妙手原生的「更多 → 移入待打单」，
+//      复用平台自己的确认/校验逻辑；只对用户勾选的订单生效，没勾选时按钮禁用
+// 两个按钮只在「待处理」选项卡显示
 (() => {
   if (window.__ttsBatchApply) return;
   window.__ttsBatchApply = true;
 
   const LIST_API = '/api/order/package/render_list/searchOrderPackageList';
   const APPLY_API = '/api/order/package/logistics/batchApplyTrackingNo';
-  const MOVE_API = '/api/order/package/moveOpOrderPackagesToWaitShip';
   const APPLY_BATCH = 50;
-  const MOVE_BATCH = 10; // 超过 10 单妙手会转异步任务，这里主动分批规避
   const MAX_PAGES = 40;
 
   const BTN_ID_APPLY = 'tts-apply-all';
@@ -22,6 +21,7 @@
   // 也导致「移入待打单 (N)」里的 N 和页面「已选 X 条」对不上。
   const sel = new Map(); // opOrderPackageId -> platformOrderSn（当前已勾选）
   let operating = false;
+  let openingNative = false;
   let lastRowKey = '';
 
   function renderedRows() {
@@ -213,7 +213,7 @@
   // 移入待打单：没勾选就禁用，勾了就只处理勾选的
   function refreshMoveState() {
     const move = document.getElementById(BTN_ID_MOVE);
-    if (!move || operating) return;
+    if (!move || operating || openingNative) return;
     const n = sel.size;
     const label = moveLabel();
     if (move.textContent !== label) move.textContent = label;
@@ -333,7 +333,6 @@
   }
 
   const applyBatch = (ids) => postForm(APPLY_API, idsBody(ids));
-  const moveBatch = (ids) => postForm(MOVE_API, idsBody(ids));
 
   function refreshList() {
     setTimeout(() => {
@@ -401,75 +400,167 @@
     }
   }
 
-  /* ---------------- 移入待打单（只认勾选） ---------------- */
+  /* ---------------- 移入待打单（模拟妙手原生菜单） ---------------- */
+  function isVisible(el) {
+    if (!el || !el.getBoundingClientRect) return false;
+    const r = el.getBoundingClientRect();
+    const cs = getComputedStyle(el);
+    return (
+      r.width > 1 &&
+      r.height > 1 &&
+      cs.display !== 'none' &&
+      cs.visibility !== 'hidden' &&
+      cs.opacity !== '0'
+    );
+  }
+
+  function normText(s) {
+    return String(s || '').replace(/\s+/g, '').trim();
+  }
+
+  function boxArea(el) {
+    const r = el.getBoundingClientRect();
+    return r.width * r.height;
+  }
+
+  function realClick(el) {
+    if (!el) return;
+    const opts = { bubbles: true, cancelable: true, view: window };
+    el.dispatchEvent(new MouseEvent('mousedown', opts));
+    el.dispatchEvent(new MouseEvent('mouseup', opts));
+    el.click();
+  }
+
+  function findMoreTrigger() {
+    const roots = [
+      document.querySelector('.sticky-operate-box .batch-operations'),
+      document.querySelector('.sticky-operate-box'),
+    ].filter(Boolean);
+    for (const root of roots) {
+      const list = [...root.querySelectorAll('button,a,span,div,li,[role="menuitem"]')]
+        .filter((el) => !el.closest('#' + BTN_ID_MOVE) && !el.closest('#' + BTN_ID_APPLY))
+        .filter(isVisible)
+        .map((el) => ({
+          el,
+          text: normText(el.innerText),
+          title: normText(el.getAttribute('title') || el.getAttribute('aria-label')),
+        }))
+        .filter(
+          (x) =>
+            ((/^更多/.test(x.text) || /^更多/.test(x.title)) && x.text.length <= 12) ||
+            x.text === '更多操作' ||
+            x.title === '更多操作'
+        )
+        .sort((a, b) => boxArea(a.el) - boxArea(b.el));
+      if (list.length) return list[0].el;
+    }
+    // 兜底：只在按钮 / 菜单项里找，避免命中正文
+    const global = [...document.querySelectorAll('button,a,[role="menuitem"],.jx-button,.pro-button')]
+      .filter((el) => !el.closest('#' + BTN_ID_MOVE) && !el.closest('#' + BTN_ID_APPLY))
+      .filter(isVisible)
+      .filter(
+        (el) =>
+          /^更多/.test(normText(el.innerText)) ||
+          /^更多/.test(normText(el.getAttribute('title') || ''))
+      )
+      .sort((a, b) => boxArea(a) - boxArea(b));
+    return global[0] || null;
+  }
+
+  function findMoveMenuItem() {
+    const list = [
+      ...document.querySelectorAll(
+        'button,a,li,div,span,[role="menuitem"],.jx-dropdown-menu-item,.pro-dropdown-menu-item'
+      ),
+    ]
+      .filter((el) => !el.closest('#' + BTN_ID_MOVE) && !el.closest('#' + BTN_ID_APPLY))
+      .filter(isVisible)
+      .map((el) => ({ el, text: normText(el.innerText) }))
+      .filter((x) => x.text.includes('移入待打单') && x.text.length <= 20)
+      .sort((a, b) => boxArea(a.el) - boxArea(b.el));
+    // 优先取可见下拉菜单里的项，避免命中页面其他位置的同名文字
+    const inMenu = list.filter((x) =>
+      x.el.closest('.jx-dropdown-menu,.pro-dropdown-menu,[role="menu"],.jx-popper,.pro-popper')
+    );
+    return (inMenu[0] || list[0])?.el || null;
+  }
+
+  function hoverMore(el) {
+    const targets = [
+      el,
+      el.parentElement,
+      el.closest('button,a,li,[role="menuitem"],.jx-dropdown,.pro-dropdown,.jx-button,.pro-button'),
+    ].filter(Boolean);
+    for (const target of new Set(targets)) {
+      for (const type of ['pointerenter', 'mouseenter', 'mouseover']) {
+        try {
+          target.dispatchEvent(
+            new MouseEvent(type, { bubbles: type !== 'mouseenter', cancelable: true, view: window })
+          );
+        } catch (e) {
+          /* ignore */
+        }
+      }
+    }
+  }
+
+  async function waitFor(fn, timeout = 2400) {
+    const start = Date.now();
+    while (Date.now() - start < timeout) {
+      const el = fn();
+      if (el) return el;
+      await new Promise((r) => setTimeout(r, 120));
+    }
+    return null;
+  }
+
   async function runMoveToWaitShip() {
     // 点之前按 DOM 重算一次，确保刚勾的（含页面全选/反选）都在
     rebuildSelection();
-    const picked = new Map(sel);
-    if (!picked.size) {
+    const count = sel.size;
+    if (!count) {
       refreshMoveState();
       return toast('请先勾选要移入待打单的订单');
     }
 
-    operating = true;
-    setBusy('move', true, '核对勾选…');
+    openingNative = true;
+    setBusy('move', true, '打开原生菜单…');
     try {
-      const rows = [...document.querySelectorAll('.package-virtual-table__row')];
-      const domIds = new Set(rows.map((r) => String(r.id)).filter(Boolean));
-      let targets = [...picked.keys()];
-      let note = '';
-
-      // 勾选的单不在当前渲染行里（翻过页/列表刷新过）→ 跟接口核对一次，只移仍然存在的
-      const offscreen = targets.filter((id) => !domIds.has(id));
-      if (offscreen.length) {
-        toast(`核对 ${offscreen.length} 单是否还在列表…`, true);
-        const { ids } = await collectAll('waitProcess');
-        const alive = new Set(ids);
-        const dead = offscreen.filter((id) => !alive.has(id));
-        if (dead.length) {
-          note = `，跳过 ${dead.length} 单（已不在待处理）`;
-          dead.forEach((id) => sel.delete(id));
-          targets = targets.filter((id) => !dead.includes(id));
-        }
+      const more = findMoreTrigger();
+      if (!more) {
+        toast('没有找到妙手原生的「更多」菜单，请确认当前在「待处理」页');
+        return;
       }
-      if (!targets.length) {
-        operating = false;
+
+      // 先模拟 hover（有些下拉是 hover 展开），没出现再点一次
+      hoverMore(more);
+      let item = await waitFor(findMoveMenuItem, 700);
+      if (!item) {
+        realClick(more);
+        item = await waitFor(findMoveMenuItem, 1800);
+      }
+      if (!item) {
+        // 点击可能把刚 hover 打开的菜单关掉，再 hover 一次兜底
+        hoverMore(more);
+        item = await waitFor(findMoveMenuItem, 1200);
+      }
+      if (!item) {
+        toast('没有找到「移入待打单」菜单，请刷新页面后重试');
+        return;
+      }
+
+      // 只点原生菜单项，后续的确认 / 校验 / 刷新都交给妙手自己
+      realClick(item);
+      toast(`已触发妙手原生的「移入待打单」，请按页面提示确认（勾选 ${count} 单）`);
+    } catch (e) {
+      toast('打开原生菜单失败：' + (e.message || e));
+    } finally {
+      // 菜单打开后按钮就恢复，后续确认由妙手页面自己处理
+      setTimeout(() => {
+        openingNative = false;
         setBusy('move', false);
         refreshMoveState();
-        return toast('勾选的订单都已不在待处理，请刷新后重新勾选');
-      }
-
-      let ok = 0;
-      let fail = 0;
-      const errors = [];
-      for (let i = 0; i < targets.length; i += MOVE_BATCH) {
-        const chunk = targets.slice(i, i + MOVE_BATCH);
-        const done = Math.min(i + chunk.length, targets.length);
-        toast(`移入待打单：${done}/${targets.length}`, true);
-        setBusy('move', true, `移入 ${done}/${targets.length}`);
-        const j = await moveBatch(chunk);
-        if (j && (j.result === 'success' || j.code === 0)) ok += chunk.length;
-        else {
-          fail += chunk.length;
-          errors.push((j && (j.message || j.msg || j.result)) || '失败');
-        }
-      }
-
-      operating = false;
-      setBusy('move', false);
-      // 移入成功的单已经不在待处理，清掉勾选记忆
-      sel.clear();
-      refreshMoveState();
-      toast(
-        `完成：${ok} 单已移入待打单${note}${fail ? `，失败 ${fail} 单（${errors.slice(0, 3).join('；')}）` : ''}`,
-        false
-      );
-      refreshList();
-    } catch (e) {
-      operating = false;
-      setBusy('move', false);
-      refreshMoveState();
-      toast('出错：' + (e.message || e));
+      }, 1200);
     }
   }
 
