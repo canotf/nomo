@@ -60,11 +60,19 @@
     return t.includes('产品id') || t.includes('productid') || t.includes('product_id');
   }
 
+  function isTextInput(el) {
+    if (!el || el.tagName !== 'INPUT') return false;
+    const t = String(el.type || 'text').toLowerCase();
+    return ['text', 'search', 'number', 'tel', ''].includes(t);
+  }
+
   function findFilterInput(kind) {
     const inputs = [...document.querySelectorAll('input')]
       .filter((el) => !el.closest('.package-virtual-table__row,.package-virtual-table'))
-      .filter((el) => !['checkbox', 'radio', 'button', 'submit', 'file', 'hidden'].includes((el.type || '').toLowerCase()))
+      .filter(isTextInput)
       .filter(isVisible);
+
+    // 1) 输入框自身的 placeholder / name / id 直接命中
     for (const input of inputs) {
       const own = [
         input.placeholder,
@@ -74,6 +82,44 @@
         input.getAttribute('title'),
       ].join(' ');
       if (matchesKind(own, kind)) return input;
+    }
+
+    // 2) 找「产品ID / SKU id」标签，按标签找输入框（for / 包含 / 同一行最近）
+    const labels = [...document.querySelectorAll('label,span,div')]
+      .filter((el) => !el.closest('.package-virtual-table__row,.package-virtual-table'))
+      .filter(isVisible)
+      .filter((el) => {
+        const t = norm(el.innerText);
+        return !!t && t.length <= 10 && matchesKind(t, kind);
+      });
+
+    for (const label of labels) {
+      if (label.tagName === 'LABEL' && label.htmlFor) {
+        const input = document.getElementById(label.htmlFor);
+        if (input && isTextInput(input) && isVisible(input)) return input;
+      }
+      const inside = label.querySelector('input');
+      if (inside && isTextInput(inside) && isVisible(inside)) return inside;
+    }
+
+    for (const label of labels) {
+      const r = label.getBoundingClientRect();
+      const ly = r.top + r.height / 2;
+      let best = null;
+      for (const input of inputs) {
+        const ir = input.getBoundingClientRect();
+        const iy = ir.top + ir.height / 2;
+        if (Math.abs(iy - ly) > 30) continue;
+        const dx = ir.left - r.right;
+        if (dx < -30 || dx > 500) continue;
+        const d = Math.abs(dx) + Math.abs(iy - ly) * 2;
+        if (!best || d < best.d) best = { input, d };
+      }
+      if (best) return best.input;
+    }
+
+    // 3) 输入框父级文本兜底（限制只有一个 input，避免命中整行筛选区）
+    for (const input of inputs) {
       let p = input.parentElement;
       for (let i = 0; i < 3 && p; i++, p = p.parentElement) {
         if (p.querySelectorAll('input').length > 1) break;
@@ -82,13 +128,12 @@
         if (matchesKind(t, kind)) return input;
       }
     }
-    // 标签兜底：产品ID / SKU id 的 label 旁边
-    for (const label of document.querySelectorAll('label,span')) {
-      if (label.closest('.package-virtual-table__row,.package-virtual-table')) continue;
-      if (!matchesKind(label.innerText || label.textContent, kind)) continue;
+
+    // 4) 标签父级兜底
+    for (const label of labels) {
       const box = label.parentElement;
       const input = box && box.querySelector('input');
-      if (input && isVisible(input)) return input;
+      if (input && isTextInput(input) && isVisible(input)) return input;
     }
     return null;
   }
@@ -273,7 +318,133 @@
     if (items.length) injectLines(row, items);
   }
 
+  /* ---------------- 批量操作栏的快捷搜索 / 重置 ---------------- */
+  function findBatchBar() {
+    const known = document.querySelector('.sticky-operate-box .batch-operations');
+    if (known) return known;
+    const more = [...document.querySelectorAll('button,a,.jx-button,.pro-button,[role="button"]')]
+      .filter(isVisible)
+      .find((el) => /^更多/.test(norm(el.innerText)));
+    return more ? more.parentElement : null;
+  }
+
+  function findOriginalSearchButton() {
+    const input = findFilterInput('sku') || findFilterInput('product');
+    if (input) {
+      const btn = nearestSearchButton(input);
+      if (btn && !btn.closest('#nomo-quick-actions')) return btn;
+    }
+    const buttons = [
+      ...document.querySelectorAll(
+        'button,a,input[type="button"],input[type="submit"],.jx-button,.pro-button,[role="button"]'
+      ),
+    ]
+      .filter(isVisible)
+      .filter((el) => !el.closest('#nomo-quick-actions'))
+      .filter((el) => /搜索/.test(norm(el.innerText) || norm(el.value)))
+      .sort((a, b) => b.getBoundingClientRect().top - a.getBoundingClientRect().top);
+    return buttons[0] || null;
+  }
+
+  function findOriginalResetButton(search) {
+    const list = [
+      ...document.querySelectorAll('button,a,.jx-button,.pro-button,[role="button"],span'),
+    ]
+      .filter(isVisible)
+      .filter((el) => !el.closest('#nomo-quick-actions'))
+      .filter((el) => !el.closest('.package-virtual-table__row,.package-virtual-table'))
+      .filter((el) => norm(el.innerText) === '重置');
+    if (!list.length) return null;
+    if (!search) {
+      return list.sort((a, b) => b.getBoundingClientRect().top - a.getBoundingClientRect().top)[0];
+    }
+    const sr = search.getBoundingClientRect();
+    const sx = sr.left + sr.width / 2;
+    const sy = sr.top + sr.height / 2;
+    return (
+      list
+        .map((el) => {
+          const r = el.getBoundingClientRect();
+          const dx = r.left + r.width / 2 - sx;
+          const dy = r.top + r.height / 2 - sy;
+          return { el, d: Math.sqrt(dx * dx + dy * dy) };
+        })
+        .sort((a, b) => a.d - b.d)[0]?.el || null
+    );
+  }
+
+  function makeQuickButton(original, id, kind) {
+    const clone = original.cloneNode(true);
+    clone.id = id;
+    clone.removeAttribute('disabled');
+    clone.removeAttribute('aria-disabled');
+    clone.querySelectorAll('[id]').forEach((el) => el.removeAttribute('id'));
+    clone.setAttribute('data-nomo-quick', kind);
+    const stop = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    clone.addEventListener('mousedown', stop);
+    clone.addEventListener('click', (e) => {
+      stop(e);
+      if (kind === 'search') {
+        const target = findOriginalSearchButton();
+        if (target) realClick(target);
+      } else {
+        const target = findOriginalResetButton(findOriginalSearchButton());
+        if (target) realClick(target);
+      }
+      setTimeout(decorateAll, 800);
+    });
+    return clone;
+  }
+
+  function ensureQuickButtons() {
+    const off = document.documentElement.getAttribute('data-tts-id-search') === '0';
+    const onPage = /^\/order\/package/.test(location.pathname);
+    let wrap = document.getElementById('nomo-quick-actions');
+    if (off || !onPage) {
+      if (wrap) wrap.remove();
+      return;
+    }
+
+    const bar = findBatchBar();
+    if (!bar) {
+      if (wrap) wrap.remove();
+      return;
+    }
+
+    const search = findOriginalSearchButton();
+    const reset = findOriginalResetButton(search);
+    if (!search && !reset) {
+      if (wrap) wrap.remove();
+      return;
+    }
+
+    if (!wrap) {
+      wrap = document.createElement('span');
+      wrap.id = 'nomo-quick-actions';
+      wrap.style.cssText =
+        'display:inline-flex;align-items:center;gap:8px;margin-left:8px;flex:0 0 auto;';
+    }
+    if (wrap.parentElement !== bar) bar.appendChild(wrap);
+
+    let qs = document.getElementById('nomo-quick-search');
+    let qr = document.getElementById('nomo-quick-reset');
+    if (search && !qs) {
+      qs = makeQuickButton(search, 'nomo-quick-search', 'search');
+      wrap.appendChild(qs);
+    }
+    if (reset && !qr) {
+      qr = makeQuickButton(reset, 'nomo-quick-reset', 'reset');
+      wrap.appendChild(qr);
+    }
+    if (qs) qs.style.display = search ? '' : 'none';
+    if (qr) qr.style.display = reset ? '' : 'none';
+  }
+
   function decorateAll() {
+    ensureQuickButtons();
     if (document.documentElement.getAttribute('data-tts-id-search') === '0') {
       // 关闭开关时把已经加上的文字/行清掉，重新打开会重新装饰
       document.querySelectorAll(`.${CLS_LINK},.${CLS_HINT},.${CLS_WRAP}`).forEach((el) => el.remove());
