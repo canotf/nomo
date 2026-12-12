@@ -16,125 +16,6 @@
   const BTN_ID_MOVE = 'tts-move-wait-ship';
 
   /* ---------------- 勾选状态 ---------------- */
-  // 以页面 DOM 为准：妙手的「全选 / 反选」是直接改 checkbox，不派发 change 事件，
-  // 只有读 DOM 才能拿到真实勾选；之前用内存记忆每 3 秒回点，会把用户的反选顶回去，
-  // 也导致「移入待打单 (N)」里的 N 和页面「已选 X 条」对不上。
-  const sel = new Map(); // opOrderPackageId -> platformOrderSn（当前已勾选）
-  let operating = false;
-  let openingNative = false;
-  let lastRowKey = '';
-
-  function renderedRows() {
-    return [...document.querySelectorAll('.package-virtual-table__row')];
-  }
-
-  function isChecked(row) {
-    const cb = row.querySelector('input[type="checkbox"]');
-    return !!(cb && cb.checked);
-  }
-
-  function clearSelection() {
-    if (!sel.size) return;
-    sel.clear();
-    lastRowKey = '';
-    updateLabels();
-  }
-
-  function rowOf(el) {
-    return el && el.closest ? el.closest('.package-virtual-table__row') : null;
-  }
-
-  function rowInfo(row) {
-    if (!row || !row.id) return null;
-    const snEl = row.querySelector('.platform-order-sn');
-    return { id: String(row.id), sn: ((snEl && snEl.textContent) || '').trim() };
-  }
-
-  // 用当前渲染出来的行重建勾选（页面全选/反选/手动勾选都走这里）
-  function rebuildSelection() {
-    if (operating) return;
-    const rows = renderedRows();
-    if (!rows.length) return;
-    sel.clear();
-    for (const row of rows) {
-      if (!isChecked(row)) continue;
-      const info = rowInfo(row);
-      if (info) sel.set(info.id, info.sn);
-    }
-    updateLabels();
-  }
-
-  function syncSelection() {
-    if (operating || !isWaitProcessTab()) return;
-    const rows = renderedRows();
-    if (!rows.length) {
-      if (sel.size) {
-        sel.clear();
-        lastRowKey = '';
-        updateLabels();
-      }
-      return;
-    }
-    const key = rows.map((r) => String(r.id || '')).filter(Boolean).join(',');
-    if (key !== lastRowKey) {
-      lastRowKey = key;
-      // 列表重新渲染（定时刷新/翻页）：把用户之前勾过的恢复回来
-      for (const row of rows) {
-        const id = String(row.id || '');
-        if (!id || !sel.has(id) || isChecked(row)) continue;
-        const label = row.querySelector('.jx-checkbox');
-        const cb = row.querySelector('input[type="checkbox"]');
-        (label || cb)?.click?.();
-      }
-      setTimeout(rebuildSelection, 260);
-      return;
-    }
-    rebuildSelection();
-  }
-
-  document.addEventListener(
-    'change',
-    (e) => {
-      const t = e.target;
-      if (!t || t.tagName !== 'INPUT' || t.type !== 'checkbox') return;
-      if (!t.closest || !t.closest('.package-virtual-table')) return;
-      // 表头全选是 Vue 批量改行，稍等一拍再按 DOM 重算
-      setTimeout(rebuildSelection, 60);
-      setTimeout(rebuildSelection, 400);
-    },
-    true
-  );
-
-  // 页面底部的「全选 / 反选」按钮：改完立刻按 DOM 重算，不做任何回点
-  document.addEventListener(
-    'click',
-    (e) => {
-      const btn = e.target && e.target.closest ? e.target.closest('button') : null;
-      if (btn && /^(全选|反选)$/.test(String(btn.innerText || '').trim())) {
-        setTimeout(() => {
-          lastRowKey = '';
-          syncSelection();
-          rebuildSelection();
-        }, 180);
-      }
-    },
-    true
-  );
-
-  // 换页签/翻页 → 之前的勾选不再成立（和妙手自己的行为一致）
-  // 注意：搜索/刷新不清空 —— 妙手列表会自己刷新，勾选必须跟着用户走
-  document.addEventListener(
-    'click',
-    (e) => {
-      const t = e.target;
-      if (!t || !t.closest) return;
-      if (t.closest('.app-package-tab-group label') || t.closest('.pro-pagination') || t.closest('.jx-pagination')) {
-        clearSelection();
-      }
-    },
-    true
-  );
-
   /* ---------------- 页面列表筛选条件 ---------------- */
   // 页面每次拉列表都把请求体记下来（content-erp.js 在 document_start 旁听），
   // 批量操作复用同一套筛选条件，避免「用户筛过的列表」和「批量处理的列表」不一致。
@@ -206,26 +87,6 @@
     move: '移入待打单',
   };
 
-  function moveLabel() {
-    return sel.size ? `${LABELS.move} (${sel.size})` : LABELS.move;
-  }
-
-  // 移入待打单：没勾选就禁用，勾了就只处理勾选的
-  function refreshMoveState() {
-    const move = document.getElementById(BTN_ID_MOVE);
-    if (!move || operating || openingNative) return;
-    const n = sel.size;
-    const label = moveLabel();
-    if (move.textContent !== label) move.textContent = label;
-    move.disabled = n === 0;
-    const tip = n ? `只移入勾选的 ${n} 单` : '请先在列表中勾选要移入的订单';
-    if (move.title !== tip) move.title = tip;
-  }
-
-  function updateLabels() {
-    refreshMoveState();
-  }
-
   function setBusy(which, on, label) {
     ensureStyle();
     const btn = document.getElementById(which === 'move' ? BTN_ID_MOVE : BTN_ID_APPLY);
@@ -234,9 +95,7 @@
     btn.classList.toggle('tts-busy', !!on);
     btn.innerHTML = on
       ? `<span class="tts-spinner"></span>${label || '处理中…'}`
-      : which === 'move'
-        ? moveLabel()
-        : LABELS[which];
+      : LABELS[which];
   }
 
   // 当前是否停留在「待处理」选项卡
@@ -346,7 +205,6 @@
 
   /* ---------------- 全部申请运单号 ---------------- */
   async function runApplyAll() {
-    operating = true;
     setBusy('apply', true, '读取订单…');
     try {
       toast('正在读取订单…', true);
@@ -384,9 +242,7 @@
         }
       }
 
-      operating = false;
       setBusy('apply', false);
-      refreshMoveState();
       toast(
         `完成：成功 ${ok} 单${fail ? `，失败 ${fail} 单（${errors.slice(0, 3).join('；')}）` : ''}` +
           `\n当前待处理共 ${lastTotal} 单，未成功的可再点一次`,
@@ -394,7 +250,6 @@
       );
       refreshList();
     } catch (e) {
-      operating = false;
       setBusy('apply', false);
       toast('出错：' + (e.message || e));
     }
@@ -515,15 +370,6 @@
   }
 
   async function runMoveToWaitShip() {
-    // 点之前按 DOM 重算一次，确保刚勾的（含页面全选/反选）都在
-    rebuildSelection();
-    const count = sel.size;
-    if (!count) {
-      refreshMoveState();
-      return toast('请先勾选要移入待打单的订单');
-    }
-
-    openingNative = true;
     setBusy('move', true, '打开原生菜单…');
     try {
       const more = findMoreTrigger();
@@ -551,16 +397,12 @@
 
       // 只点原生菜单项，后续的确认 / 校验 / 刷新都交给妙手自己
       realClick(item);
-      toast(`已触发妙手原生的「移入待打单」，请按页面提示确认（勾选 ${count} 单）`);
+      toast('已触发妙手原生的「移入待打单」，请按页面提示确认');
     } catch (e) {
       toast('打开原生菜单失败：' + (e.message || e));
     } finally {
       // 菜单打开后按钮就恢复，后续确认由妙手页面自己处理
-      setTimeout(() => {
-        openingNative = false;
-        setBusy('move', false);
-        refreshMoveState();
-      }, 1200);
+      setTimeout(() => setBusy('move', false), 1200);
     }
   }
 
@@ -617,7 +459,7 @@
 
     ensureStyle();
     if (wantApply && !apply) apply = makeBtn(BTN_ID_APPLY, LABELS.apply, true, runApplyAll);
-    if (wantMove && !move) move = makeBtn(BTN_ID_MOVE, moveLabel(), false, runMoveToWaitShip);
+    if (wantMove && !move) move = makeBtn(BTN_ID_MOVE, LABELS.move, false, runMoveToWaitShip);
 
     // 放进妙手自己的操作栏里（在「申请运单号」前面），保持同一行
     if (apply && move) {
@@ -631,13 +473,10 @@
         bar.insertBefore(only, bar.firstChild);
       }
     }
-    refreshMoveState();
   }
 
   setInterval(() => {
     inject();
-    // 勾选状态跟着页面 DOM 走；只有列表重新渲染时才把记忆里的勾选恢复回来
-    syncSelection();
   }, 1500);
   inject();
 })();
