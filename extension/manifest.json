@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "NOMO",
-  "version": "0.16.0",
+  "version": "0.16.1",
   "description": "一个浏览器 = 一个店铺。客户消息、广告、售后、评价、任务与妙手订单集中展示，支持面单标注、达人数据快显与飞书提醒。",
   "permissions": [
     "storage",
