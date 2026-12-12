@@ -15,7 +15,6 @@ cookies*.json
 _archive/
 admin/
 .learnings/
-AGENTS.md
 启动说明.md
 妙手ERP_*.md
 scripts/

@@ -4,7 +4,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Chrome-MV3-fe2c55?style=flat-square&logo=googlechrome&logoColor=white" alt="Chrome MV3" />
-  <img src="https://img.shields.io/badge/version-0.15.1-111827?style=flat-square" alt="version" />
+  <img src="https://img.shields.io/badge/version-0.16.0-111827?style=flat-square" alt="version" />
   <img src="https://img.shields.io/badge/backend-none-0ea5e9?style=flat-square" alt="no backend" />
   <img src="https://img.shields.io/badge/Feishu-Bot-3370ff?style=flat-square" alt="Feishu" />
   <img src="https://img.shields.io/badge/license-MIT-2fbf71?style=flat-square" alt="MIT" />
@@ -66,7 +66,7 @@ NOMO 把这些动作收进一个 Chrome 扩展里：
 | --- | --- |
 | 📊 **店铺面板** | 客户消息、售后、今日广告、秒杀倒计时、未回复评价、妙手订单、余额、店铺任务 |
 | 🔔 **飞书通知** | 未读消息提醒、售后新增、评价交互卡片、可视化 Cron 日报 |
-| 🧾 **妙手 ERP** | 面单智能标注、全部申请运单号、移入待打单、登录态保障 |
+| 🧾 **妙手 ERP** | 面单智能标注、全部申请运单号、移入待打单、订单 ID 快捷搜索、登录态保障 |
 | 🎯 **卖家后台** | 广告简洁模式、任务一键完成、返回顶部、达人二维码固定 |
 | 🤝 **达人样品页** | 排序平铺、点击展开达人数据、骨架屏、指标可视化、站内看视频、扫码进主页 |
 | 🛍 **商品详情页** | 主图图库覆盖层：缩略图、左右切换、自动回到第一张 |
@@ -183,9 +183,20 @@ NOMO 把这些动作收进一个 Chrome 扩展里：
 在妙手「订单处理 → 待处理」操作栏注入两个按钮：
 
 - **全部申请运单号**：按页面当前筛选条件分页取单，分批调用批量申请接口，新进的单会补一轮。
-- **移入待打单**：只处理用户勾选的订单；一个都没勾时按钮置灰，绝不默默移全部。
+- **移入待打单**：点击后模拟妙手原生「更多 → 移入待打单」，由妙手页面按当前勾选处理；插件不维护勾选状态，也不显示数量或按勾选禁用。
 
-勾选状态**以页面 DOM 为准**。妙手的「全选 / 反选」直接改 checkbox、不派发 `change` 事件，扩展因此每轮都按真实 checkbox 重算，不做内存回点，避免把用户的反选顶回去。
+> 「移入待打单」只负责打开原生菜单，勾选、校验、确认都由妙手页面处理；插件不再维护勾选状态，也不显示数量。
+
+#### 订单 ID 快捷搜索
+
+在 `/order/package/*` 的订单列表（所有 Tab）：
+
+- 表格已显示 `SKU ID` / `产品 ID` 时，在 ID 后加紫色「搜索此SKUID / 搜索此产品ID」。
+- 点击后把 ID 填进上方的 `SKUID` / `产品ID` 筛选框，再点最近的「搜索」按钮。
+- 表格没显示这两项 ID 时，从 `searchOrderPackageList` 的 `items[].platformItemId / platformSkuId` 取数，按原布局补紫色 ID 行。
+- 筛选区没有对应输入框时，文字变成「请添加筛选项[产品ID/SKUID]」，点击无效。
+- 批量操作栏右侧增加「搜索 / 重置」按钮（NOMO 紫色），直接触发上方筛选区的原生按钮；6 个 Tab 都可用。
+- 设置页可关闭「订单 ID 快捷搜索」。
 
 #### 扩展更新后自动补注入
 
@@ -326,7 +337,8 @@ cd nomo
 | 主题 | 弹窗 / 设置 | 深色 | 深色 / 浅色 |
 | 标注面单 | 设置 | 开 | 打印时写入多单 / 多件 / 样品 / 时间 |
 | 全部申请运单号 | 设置 | 开 | 妙手待处理页显示批量按钮 |
-| 移入待打单 | 设置 | 开 | 只移入选中的订单 |
+| 移入待打单 | 设置 | 开 | 模拟妙手原生「更多 → 移入待打单」，勾选与校验沿用妙手页面 |
+| 订单 ID 快捷搜索 | 设置 | 开 | 在订单列表的 SKU ID / 产品 ID 后加「搜索此…」 |
 | 快显达人数据 | 设置 | 开 | 样品页点击申请行展开达人详情 |
 | 自动检查更新 | 设置 | 开 | 每 6 小时检查一次发行版 |
 | 新版本飞书提醒 | 设置 | 开 | 有新版本时通过当前店铺的机器人提醒 |
@@ -379,6 +391,7 @@ nomo/
 │  ├─ content-ads-ui.js           # 广告后台简洁模式 + 广告账号采集
 │  ├─ content-erp.js              # 妙手面单 PDF 钩子（MAIN world）
 │  ├─ content-erp-batch.js        # 全部申请运单号 / 移入待打单
+│  ├─ content-erp-search.js       # 订单列表 SKU ID / 产品 ID 快捷搜索
 │  ├─ content-bridge.js           # 妙手功能开关桥接（ISOLATED world）
 │  ├─ content-missions.js         # 商品折扣任务遮罩层
 │  ├─ content-discount-main.js    # 折扣创建 / 终止执行器（MAIN world）
@@ -416,12 +429,15 @@ nomo/
 
 ## 发布新版本
 
+日常开发在 `dev`，`main` 只用于发布。
+
 1. 修改 `extension/manifest.json` 的 `version`，并在 `CHANGELOG.md` 写更新说明。
 2. 运行 `npm run release`：生成 `dist/nomo-extension-vX.zip` 和 `docs/update.json`。
-3. 提交 `dist/`、`docs/update.json`、`docs/releases/`。
-4. 打 tag 并推送：`git tag vX && git push origin main --tags`。
-5. 在 Gitee 创建发行版页（tag 选 `vX`，正文使用 `docs/releases/vX.md`）。
-6. 已安装的客户端会在 6 小时内或下次启动时收到更新提醒。
+3. 在 `dev` 上提交 `dist/`、`docs/update.json`、`docs/releases/`，推送到 `origin dev`。
+4. 合并到 `main` 并推送：`git checkout main && git merge dev --no-ff && git push origin main`。
+5. 在 `main` 上打 tag：`git tag vX && git push origin main --tags`。
+6. 在 Gitee 创建发行版页（tag 选 `vX`，正文使用 `docs/releases/vX.md`）。
+7. 已安装的客户端会在 6 小时内或下次启动时收到更新提醒。
 
 `npm run release -- --tag` 会自动创建本地 tag；`download` 默认指向 `dist/` 的 raw 文件，如果改用 Gitee 发行版附件，把 `docs/update.json` 里的 `download` 换成附件地址即可。
 

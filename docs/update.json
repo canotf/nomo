@@ -1,11 +1,11 @@
 {
-  "version": "0.15.1",
-  "releasedAt": "2026-12-11T04:10:32.339Z",
-  "notes": "修复：版本检查需要跟随 Gitee raw 的 302 重定向，补充 `*.giteeusercontent.com` 访问权限",
-  "url": "https://gitee.com/gdpyy/nomo/releases/tag/v0.15.1",
-  "download": "https://gitee.com/gdpyy/nomo/raw/main/dist/nomo-extension-v0.15.1.zip",
-  "sha256": "2e7043cf7540200e41f5e3fac4e21bbc160b8e2bd095d8c0f8671c4428a37b5d",
-  "size": 703454,
+  "version": "0.16.0",
+  "releasedAt": "2026-12-12T03:58:52.070Z",
+  "notes": "新增：妙手订单列表「订单 ID 快捷搜索」——SKU ID / 产品 ID 后加紫色搜索文字，点击填入筛选框并搜索；表格未显示 ID 时按原布局补紫色 ID；缺少筛选项时显示「请添加筛选项[...]」 · 新增：设置页「订单 ID 快捷搜索」开关 · 新增：批量操作栏右侧增加紫色「搜索 / 重置」按钮，作用范围覆盖 6 个订单 Tab · 修复：筛选项已添加但仍提示「请添加筛选项」——筛选输入框改为按标签文本 + 同一行位置识别",
+  "url": "https://gitee.com/gdpyy/nomo/releases/tag/v0.16.0",
+  "download": "https://gitee.com/gdpyy/nomo/raw/main/dist/nomo-extension-v0.16.0.zip",
+  "sha256": "5694fdfcb8006ba3e403a9621d7fdd7b083a484dc01703afbbacfcf352941f16",
+  "size": 708832,
   "minChrome": "110",
-  "releaseNotes": "https://gitee.com/gdpyy/nomo/blob/main/docs/releases/v0.15.1.md"
+  "releaseNotes": "https://gitee.com/gdpyy/nomo/blob/main/docs/releases/v0.16.0.md"
 }

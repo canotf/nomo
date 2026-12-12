@@ -66,11 +66,26 @@
     try {
       const j = JSON.parse(text);
       const list = (j && j.packageList) || [];
+      const itemMap = window.__ttsOrderItemMap || (window.__ttsOrderItemMap = {});
       for (const p of list) {
         const id = String((p && p.opOrderPackageId) || '');
         if (!id) continue;
         const tag = (p && p.tagFieldAndValueMap) || {};
         sampleCache.set(id, String(tag.tiktokIsSampleOrder || '') === '1');
+
+        // 订单商品明细：给订单列表的「搜索此 SKUID / 产品ID」用
+        const raw = p && p.items;
+        const items = raw && typeof raw === 'object' ? Object.values(raw) : [];
+        itemMap[id] = items
+          .map((it) => ({
+            productId: String((it && it.platformItemId) || ''),
+            skuId: String((it && it.platformSkuId) || ''),
+            title: String((it && it.title) || ''),
+            skuName: String((it && it.skuSubName) || ''),
+            index: Number((it && it.platformOrderItemIndex) || 0),
+          }))
+          .filter((x) => x.productId || x.skuId)
+          .sort((a, b) => a.index - b.index);
       }
     } catch (e) {
       /* ignore */

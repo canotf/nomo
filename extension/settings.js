@@ -37,10 +37,11 @@ async function init() {
   $('notify-hint').textContent = notify.url ? '已配置，有新消息会推送到这里' : '未配置时不会推送任何消息';
 
   // 妙手功能开关（默认全开）
-  const erp = Object.assign({ annotate: true, applyAll: true, moveBtn: true }, st.erpFeatures || {});
+  const erp = Object.assign({ annotate: true, applyAll: true, moveBtn: true, idSearch: true }, st.erpFeatures || {});
   $('erp-annotate').checked = erp.annotate !== false;
   $('erp-apply-all').checked = erp.applyAll !== false;
   $('erp-move-btn').checked = erp.moveBtn !== false;
+  $('erp-id-search').checked = erp.idSearch !== false;
 
   // 店铺
   if (st.shopDiag) renderDiag(st.shopDiag);
@@ -148,6 +149,7 @@ const ERP_KEYS = [
   ['erp-annotate', 'annotate'],
   ['erp-apply-all', 'applyAll'],
   ['erp-move-btn', 'moveBtn'],
+  ['erp-id-search', 'idSearch'],
 ];
 
 async function saveErp() {
