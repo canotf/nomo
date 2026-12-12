@@ -21,7 +21,7 @@
 - 表格已显示 ID：直接在 ID 后加紫色文字；表格没显示：从 `window.__ttsOrderItemMap` 补紫色 ID 行。该缓存由 `content-erp.js` 旁听 `searchOrderPackageList` 的 `items[].platformItemId / platformSkuId` 生成。
 - 点击文字：填入对应的产品ID / SKUID 筛选输入框，再点最近的「搜索」按钮。
 - 筛选框不存在：显示「请添加筛选项[产品ID/SKUID]」，点击无效。
-- 批量操作栏右侧复制「搜索 / 重置」按钮，直接触发原生筛选按钮；6 个 Tab 都生效。
+- 批量操作栏右侧增加「搜索 / 重置」按钮（紫色主题），触发原生筛选按钮；6 个 Tab 都生效。
 - 开关：`data-tts-id-search`（设置页「订单 ID 快捷搜索」）。
 
 ## 安全

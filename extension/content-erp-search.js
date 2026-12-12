@@ -223,7 +223,7 @@
     link.textContent = `搜索此${label}`;
     link.dataset.nomoType = type;
     link.dataset.nomoId = id;
-    link.style.cssText = `margin-left:6px;color:${COLOR};font-size:12px;font-weight:500;text-decoration:underline;cursor:pointer;`;
+    link.style.cssText = `margin-left:6px;color:${COLOR};font-size:12px;font-weight:500;text-decoration:none;cursor:pointer;`;
     const stop = (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -373,19 +373,80 @@
     );
   }
 
-  function makeQuickButton(original, id, kind) {
-    const clone = original.cloneNode(true);
-    clone.id = id;
-    clone.removeAttribute('disabled');
-    clone.removeAttribute('aria-disabled');
-    clone.querySelectorAll('[id]').forEach((el) => el.removeAttribute('id'));
-    clone.setAttribute('data-nomo-quick', kind);
+  function ensureQuickStyle() {
+    if (document.getElementById('nomo-quick-style')) return;
+    const style = document.createElement('style');
+    style.id = 'nomo-quick-style';
+    style.textContent = `
+      #nomo-quick-actions {
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 8px !important;
+        height: 28px !important;
+        margin-left: 8px !important;
+        flex: 0 0 auto !important;
+        vertical-align: middle !important;
+      }
+      .nomo-quick-btn {
+        box-sizing: border-box !important;
+        height: 28px !important;
+        min-height: 28px !important;
+        padding: 0 12px !important;
+        margin: 0 !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        gap: 5px !important;
+        border-radius: 4px !important;
+        font: 12px/1 -apple-system, "Microsoft YaHei", sans-serif !important;
+        cursor: pointer !important;
+        flex: 0 0 auto !important;
+        vertical-align: middle !important;
+      }
+      .nomo-quick-btn svg {
+        width: 13px;
+        height: 13px;
+        display: block;
+      }
+      .nomo-quick-btn--search {
+        color: #fff !important;
+        background: #7c3aed !important;
+        border: 1px solid #7c3aed !important;
+      }
+      .nomo-quick-btn--search:hover {
+        background: #8b5cf6 !important;
+        border-color: #8b5cf6 !important;
+      }
+      .nomo-quick-btn--reset {
+        color: #7c3aed !important;
+        background: #fff !important;
+        border: 1px solid rgba(124, 58, 237, .45) !important;
+      }
+      .nomo-quick-btn--reset:hover {
+        background: #f5f3ff !important;
+      }
+    `;
+    (document.head || document.documentElement).appendChild(style);
+  }
+
+  function makeQuickButton(kind, id) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.id = id;
+    btn.className = `nomo-quick-btn nomo-quick-btn--${kind}`;
+    btn.dataset.nomoQuick = kind;
+    if (kind === 'search') {
+      btn.innerHTML =
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M16 16l4.2 4.2"/></svg><span>搜索</span>';
+    } else {
+      btn.textContent = '重置';
+    }
     const stop = (e) => {
       e.preventDefault();
       e.stopPropagation();
     };
-    clone.addEventListener('mousedown', stop);
-    clone.addEventListener('click', (e) => {
+    btn.addEventListener('mousedown', stop);
+    btn.addEventListener('click', (e) => {
       stop(e);
       if (kind === 'search') {
         const target = findOriginalSearchButton();
@@ -396,7 +457,7 @@
       }
       setTimeout(decorateAll, 800);
     });
-    return clone;
+    return btn;
   }
 
   function ensureQuickButtons() {
@@ -421,22 +482,21 @@
       return;
     }
 
+    ensureQuickStyle();
     if (!wrap) {
       wrap = document.createElement('span');
       wrap.id = 'nomo-quick-actions';
-      wrap.style.cssText =
-        'display:inline-flex;align-items:center;gap:8px;margin-left:8px;flex:0 0 auto;';
     }
     if (wrap.parentElement !== bar) bar.appendChild(wrap);
 
     let qs = document.getElementById('nomo-quick-search');
     let qr = document.getElementById('nomo-quick-reset');
     if (search && !qs) {
-      qs = makeQuickButton(search, 'nomo-quick-search', 'search');
+      qs = makeQuickButton('search', 'nomo-quick-search');
       wrap.appendChild(qs);
     }
     if (reset && !qr) {
-      qr = makeQuickButton(reset, 'nomo-quick-reset', 'reset');
+      qr = makeQuickButton('reset', 'nomo-quick-reset');
       wrap.appendChild(qr);
     }
     if (qs) qs.style.display = search ? '' : 'none';
