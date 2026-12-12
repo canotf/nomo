@@ -255,7 +255,7 @@
     }
   }
 
-  /* ---------------- 移入待打单（模拟妙手原生菜单） ---------------- */
+  /* ---------------- 移入待打单（直接点击原生按钮） ---------------- */
   function isVisible(el) {
     if (!el || !el.getBoundingClientRect) return false;
     const r = el.getBoundingClientRect();
@@ -273,6 +273,10 @@
     return String(s || '').replace(/\s+/g, '').trim();
   }
 
+  function textOf(el) {
+    return normText(el ? el.textContent || el.innerText || '' : '');
+  }
+
   function boxArea(el) {
     const r = el.getBoundingClientRect();
     return r.width * r.height;
@@ -286,123 +290,51 @@
     el.click();
   }
 
-  function findMoreTrigger() {
-    const roots = [
-      document.querySelector('.sticky-operate-box .batch-operations'),
-      document.querySelector('.sticky-operate-box'),
-    ].filter(Boolean);
-    for (const root of roots) {
-      const list = [...root.querySelectorAll('button,a,span,div,li,[role="menuitem"]')]
+  // 妙手的「更多」菜单项一直在 DOM 里，只是被隐藏；直接找到并 click，
+  // 不打开「更多」下拉，避免菜单闪出来。
+  function findNativeMoveItem() {
+    const containers = [...document.querySelectorAll('div,ul,section,aside')]
+      .filter((el) => {
+        const t = textOf(el);
+        return t.includes('常用置顶') && t.includes('移入待打单') && t.includes('批量处理');
+      })
+      .sort((a, b) => textOf(a).length - textOf(b).length);
+
+    for (const root of containers) {
+      const items = [...root.querySelectorAll('*')]
         .filter((el) => !el.closest('#' + BTN_ID_MOVE) && !el.closest('#' + BTN_ID_APPLY))
-        .filter(isVisible)
-        .map((el) => ({
-          el,
-          text: normText(el.innerText),
-          title: normText(el.getAttribute('title') || el.getAttribute('aria-label')),
-        }))
-        .filter(
-          (x) =>
-            ((/^更多/.test(x.text) || /^更多/.test(x.title)) && x.text.length <= 12) ||
-            x.text === '更多操作' ||
-            x.title === '更多操作'
-        )
-        .sort((a, b) => boxArea(a.el) - boxArea(b.el));
-      if (list.length) return list[0].el;
+        .filter((el) => textOf(el) === '移入待打单')
+        .sort((a, b) => textOf(a).length - textOf(b).length || boxArea(a) - boxArea(b));
+      if (items.length) return items[0];
     }
-    // 兜底：只在按钮 / 菜单项里找，避免命中正文
-    const global = [...document.querySelectorAll('button,a,[role="menuitem"],.jx-button,.pro-button')]
+
+    // 兜底：精确文本，排除每行自己的「移入待打单」操作；优先取隐藏的批量菜单项
+    const all = [...document.querySelectorAll('button,a,li,div,span')]
       .filter((el) => !el.closest('#' + BTN_ID_MOVE) && !el.closest('#' + BTN_ID_APPLY))
-      .filter(isVisible)
-      .filter(
-        (el) =>
-          /^更多/.test(normText(el.innerText)) ||
-          /^更多/.test(normText(el.getAttribute('title') || ''))
-      )
+      .filter((el) => textOf(el) === '移入待打单')
+      .filter((el) => {
+        const parent = textOf(el.parentElement);
+        return !parent.includes('提交代打包') && !parent.includes('详情');
+      })
       .sort((a, b) => boxArea(a) - boxArea(b));
-    return global[0] || null;
-  }
-
-  function findMoveMenuItem() {
-    const list = [
-      ...document.querySelectorAll(
-        'button,a,li,div,span,[role="menuitem"],.jx-dropdown-menu-item,.pro-dropdown-menu-item'
-      ),
-    ]
-      .filter((el) => !el.closest('#' + BTN_ID_MOVE) && !el.closest('#' + BTN_ID_APPLY))
-      .filter(isVisible)
-      .map((el) => ({ el, text: normText(el.innerText) }))
-      .filter((x) => x.text.includes('移入待打单') && x.text.length <= 20)
-      .sort((a, b) => boxArea(a.el) - boxArea(b.el));
-    // 优先取可见下拉菜单里的项，避免命中页面其他位置的同名文字
-    const inMenu = list.filter((x) =>
-      x.el.closest('.jx-dropdown-menu,.pro-dropdown-menu,[role="menu"],.jx-popper,.pro-popper')
-    );
-    return (inMenu[0] || list[0])?.el || null;
-  }
-
-  function hoverMore(el) {
-    const targets = [
-      el,
-      el.parentElement,
-      el.closest('button,a,li,[role="menuitem"],.jx-dropdown,.pro-dropdown,.jx-button,.pro-button'),
-    ].filter(Boolean);
-    for (const target of new Set(targets)) {
-      for (const type of ['pointerenter', 'mouseenter', 'mouseover']) {
-        try {
-          target.dispatchEvent(
-            new MouseEvent(type, { bubbles: type !== 'mouseenter', cancelable: true, view: window })
-          );
-        } catch (e) {
-          /* ignore */
-        }
-      }
-    }
-  }
-
-  async function waitFor(fn, timeout = 2400) {
-    const start = Date.now();
-    while (Date.now() - start < timeout) {
-      const el = fn();
-      if (el) return el;
-      await new Promise((r) => setTimeout(r, 120));
-    }
-    return null;
+    const hidden = all.filter((el) => !isVisible(el));
+    return hidden[0] || all[0] || null;
   }
 
   async function runMoveToWaitShip() {
-    setBusy('move', true, '打开原生菜单…');
+    setBusy('move', true, '查找按钮…');
     try {
-      const more = findMoreTrigger();
-      if (!more) {
-        toast('没有找到妙手原生的「更多」菜单，请确认当前在「待处理」页');
+      const item = findNativeMoveItem();
+      if (!item) {
+        toast('没有找到妙手原生的「移入待打单」按钮，请刷新页面后重试');
         return;
       }
-
-      // 先模拟 hover（有些下拉是 hover 展开），没出现再点一次
-      hoverMore(more);
-      let item = await waitFor(findMoveMenuItem, 700);
-      if (!item) {
-        realClick(more);
-        item = await waitFor(findMoveMenuItem, 1800);
-      }
-      if (!item) {
-        // 点击可能把刚 hover 打开的菜单关掉，再 hover 一次兜底
-        hoverMore(more);
-        item = await waitFor(findMoveMenuItem, 1200);
-      }
-      if (!item) {
-        toast('没有找到「移入待打单」菜单，请刷新页面后重试');
-        return;
-      }
-
-      // 只点原生菜单项，后续的确认 / 校验 / 刷新都交给妙手自己
       realClick(item);
-      toast('已触发妙手原生的「移入待打单」，请按页面提示确认');
+      toast('已触发妙手原生的「移入待打单」');
     } catch (e) {
-      toast('打开原生菜单失败：' + (e.message || e));
+      toast('触发「移入待打单」失败：' + (e.message || e));
     } finally {
-      // 菜单打开后按钮就恢复，后续确认由妙手页面自己处理
-      setTimeout(() => setBusy('move', false), 1200);
+      setTimeout(() => setBusy('move', false), 800);
     }
   }
 

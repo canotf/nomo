@@ -4,7 +4,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Chrome-MV3-fe2c55?style=flat-square&logo=googlechrome&logoColor=white" alt="Chrome MV3" />
-  <img src="https://img.shields.io/badge/version-0.16.0-111827?style=flat-square" alt="version" />
+  <img src="https://img.shields.io/badge/version-0.16.1-111827?style=flat-square" alt="version" />
   <img src="https://img.shields.io/badge/backend-none-0ea5e9?style=flat-square" alt="no backend" />
   <img src="https://img.shields.io/badge/Feishu-Bot-3370ff?style=flat-square" alt="Feishu" />
   <img src="https://img.shields.io/badge/license-MIT-2fbf71?style=flat-square" alt="MIT" />
@@ -183,7 +183,7 @@ NOMO 把这些动作收进一个 Chrome 扩展里：
 在妙手「订单处理 → 待处理」操作栏注入两个按钮：
 
 - **全部申请运单号**：按页面当前筛选条件分页取单，分批调用批量申请接口，新进的单会补一轮。
-- **移入待打单**：点击后模拟妙手原生「更多 → 移入待打单」，由妙手页面按当前勾选处理；插件不维护勾选状态，也不显示数量或按勾选禁用。
+- **移入待打单**：直接点击页面 DOM 里妙手原生的「移入待打单」按钮，不展开「更多」菜单；勾选、校验、确认沿用妙手页面。
 
 > 「移入待打单」只负责打开原生菜单，勾选、校验、确认都由妙手页面处理；插件不再维护勾选状态，也不显示数量。
 
