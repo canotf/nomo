@@ -416,12 +416,15 @@ nomo/
 
 ## 发布新版本
 
+日常开发在 `dev`，`main` 只用于发布。
+
 1. 修改 `extension/manifest.json` 的 `version`，并在 `CHANGELOG.md` 写更新说明。
 2. 运行 `npm run release`：生成 `dist/nomo-extension-vX.zip` 和 `docs/update.json`。
-3. 提交 `dist/`、`docs/update.json`、`docs/releases/`。
-4. 打 tag 并推送：`git tag vX && git push origin main --tags`。
-5. 在 Gitee 创建发行版页（tag 选 `vX`，正文使用 `docs/releases/vX.md`）。
-6. 已安装的客户端会在 6 小时内或下次启动时收到更新提醒。
+3. 在 `dev` 上提交 `dist/`、`docs/update.json`、`docs/releases/`，推送到 `origin dev`。
+4. 合并到 `main` 并推送：`git checkout main && git merge dev --no-ff && git push origin main`。
+5. 在 `main` 上打 tag：`git tag vX && git push origin main --tags`。
+6. 在 Gitee 创建发行版页（tag 选 `vX`，正文使用 `docs/releases/vX.md`）。
+7. 已安装的客户端会在 6 小时内或下次启动时收到更新提醒。
 
 `npm run release -- --tag` 会自动创建本地 tag；`download` 默认指向 `dist/` 的 raw 文件，如果改用 Gitee 发行版附件，把 `docs/update.json` 里的 `download` 换成附件地址即可。
 
