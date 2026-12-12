@@ -85,6 +85,17 @@
     },
     {
       "matches": [
+        "https://erp.91miaoshou.com/order/package/*"
+      ],
+      "js": [
+        "content-erp-search.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": false,
+      "world": "MAIN"
+    },
+    {
+      "matches": [
         "https://seller.tiktokshopglobalselling.com/*"
       ],
       "js": [

@@ -670,6 +670,9 @@ async function injectErpHooks() {
       await chrome.scripting
         .executeScript({ target: { tabId: t.id }, files: ['content-erp-batch.js'], world: 'MAIN' })
         .catch(() => {});
+      await chrome.scripting
+        .executeScript({ target: { tabId: t.id }, files: ['content-erp-search.js'], world: 'MAIN' })
+        .catch(() => {});
     }
   } catch (e) {
     /* ignore */

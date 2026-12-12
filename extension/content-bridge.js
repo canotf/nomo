@@ -10,7 +10,7 @@
   window.__ttsBridge = true;
 
   /* 妙手功能开关：写进 DOM 属性，MAIN world 的页面脚本直接读 */
-  const DEFAULT_FEATURES = { annotate: true, applyAll: true, moveBtn: true };
+  const DEFAULT_FEATURES = { annotate: true, applyAll: true, moveBtn: true, idSearch: true };
   async function applyErpFeatures() {
     let f = DEFAULT_FEATURES;
     try {
@@ -23,6 +23,7 @@
     el.setAttribute('data-tts-annotate', f.annotate !== false ? '1' : '0');
     el.setAttribute('data-tts-apply-all', f.applyAll !== false ? '1' : '0');
     el.setAttribute('data-tts-move-btn', f.moveBtn !== false ? '1' : '0');
+    el.setAttribute('data-tts-id-search', f.idSearch !== false ? '1' : '0');
   }
   applyErpFeatures();
   try {

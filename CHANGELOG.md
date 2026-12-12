@@ -2,6 +2,13 @@
 
 本项目的重要变更都记录在这里。版本号遵循 `MAJOR.MINOR.PATCH`。
 
+## Unreleased
+
+- 新增：妙手订单列表「订单 ID 快捷搜索」——SKU ID / 产品 ID 后加紫色搜索文字，点击填入筛选框并搜索；表格未显示 ID 时按原布局补紫色 ID；缺少筛选项时显示「请添加筛选项[...]」
+- 新增：设置页「订单 ID 快捷搜索」开关
+- 优化：「移入待打单」改为模拟妙手原生「更多 → 移入待打单」，移除勾选数量、禁用和勾选记忆逻辑
+- 优化：缓存 `searchOrderPackageList` 的 `items[].platformItemId / platformSkuId`，供 ID 快捷搜索使用
+
 ## 0.15.1 — 2026-12-11
 
 - 修复：版本检查需要跟随 Gitee raw 的 302 重定向，补充 `*.giteeusercontent.com` 访问权限

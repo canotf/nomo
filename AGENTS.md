@@ -15,6 +15,14 @@
 - 给平台做增强时，优先复用平台原生的按钮、菜单和确认流程；能模拟点击就不要直接调接口。
 - 平台接口和 DOM 可能变化，新增选择器尽量用文本 / 语义兜底，并在页面加载时做存在性判断。
 
+## 妙手 ERP 订单页
+
+- `content-erp-search.js`：在 `/order/package/*` 给 SKU ID / 产品 ID 加「搜索此…」。
+- 表格已显示 ID：直接在 ID 后加紫色文字；表格没显示：从 `window.__ttsOrderItemMap` 补紫色 ID 行。该缓存由 `content-erp.js` 旁听 `searchOrderPackageList` 的 `items[].platformItemId / platformSkuId` 生成。
+- 点击文字：填入对应的产品ID / SKUID 筛选输入框，再点最近的「搜索」按钮。
+- 筛选框不存在：显示「请添加筛选项[产品ID/SKUID]」，点击无效。
+- 开关：`data-tts-id-search`（设置页「订单 ID 快捷搜索」）。
+
 ## 安全
 
 - 不要提交 `erp_cookies.json`、`*.db`、飞书 Webhook、App Secret、账号密码或任何登录态。
