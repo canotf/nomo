@@ -9,6 +9,7 @@ import { cronMatches } from './lib/cron.js';
 import { fetchReturnCounts } from './lib/returns.js';
 import { fetchUnrepliedRatings, fetchLatestRatings } from './lib/ratings.js';
 import { fetchMissions } from './lib/missions.js';
+import { buildBigscreen } from './lib/bigscreen.js';
 import { fetchUpdateManifest, isNewer, normalizeVersion, RELEASE_PAGE } from './lib/update.js';
 
 const CHAT_ALARM = 'tts-chat';
@@ -757,6 +758,27 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         sendResponse({ ok: true, data });
       } catch (e) {
         sendResponse({ ok: false, error: String(e.message || e) });
+      }
+    })();
+    return true;
+  }
+
+  if (msg.type === 'bigscreen') {
+    (async () => {
+      try {
+        const p = await getShopProfile();
+        if (!p || !p.sellerId) return sendResponse({ ok: false, error: 'NO_SHOP' });
+        const data = await buildBigscreen(p, { force: !!msg.force });
+        const st = await chrome.storage.local.get(['chatState', 'returnsState']);
+        sendResponse({
+          ok: true,
+          data: Object.assign({}, data, {
+            chat: st.chatState || null,
+            returns: st.returnsState || null,
+          }),
+        });
+      } catch (e) {
+        sendResponse({ ok: false, error: String((e && e.message) || e) });
       }
     })();
     return true;

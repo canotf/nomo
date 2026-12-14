@@ -45,11 +45,11 @@ function adsShape(s) {
   };
 }
 
-export async function fetchAdsToday(profile) {
+export async function fetchAdsToday(profile, dayOverride) {
   const p = profile || (await getShopProfile());
   if (!p || !p.sellerId) return { error: 'NO_SHOP' };
 
-  const day = todayInBangkok();
+  const day = dayOverride || todayInBangkok();
   const body = {
     query_list: ['cost', 'onsite_roi2_shopping_sku', 'cost_per_onsite_roi2_shopping_sku', 'onsite_roi2_shopping_value', 'onsite_roi2_shopping'],
     start_time: day,
