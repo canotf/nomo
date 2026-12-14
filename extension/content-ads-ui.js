@@ -98,7 +98,7 @@
   const KEEP_RE =
     /(gmv[\s-]?max)|(\/gmv-max)|(billing)|(\/billing)|(\/account\/payment)|(账单)|(结算)|(付款)|(dashboard)|(overview)|(概览)|(仪表盘)|(\bhome\b)|(\/i18n\/?$)/i;
   const NAV_LABEL_RE =
-    /^(Dashboard|仪表盘|Campaigns|广告计划|Tools|工具|Analytics|数据分析|Assets|资产|Custom reports|自定义报表|Billing|账单|Account settings|账号设置|GMV Max|More tools|更多工具|Events Manager|Catalog Manager|Creative Library|Audience|受众|概览|主页|Home)$/i;
+    /^(Dashboard|仪表盘|Campaigns|广告计划|Tools|工具|Analytics|数据分析|Assets|资产|Custom reports|自定义报表|Billing|账单|Account settings|账号设置|GMV Max|More tools|更多工具|Events Manager|事件管理工具|Creative Library|创意素材库|Catalog Manager|Audience|受众|概览|主页|Home)$/i;
 
   let simple = true;
 
@@ -215,6 +215,21 @@
       const r = el.getBoundingClientRect();
       if (!ours && !inNavArea(r)) continue;
       addCandidate(out, clickableOf(el));
+    }
+    // 3) 左侧纯图标分组（例如「工具」分组）：图标 + 展开箭头，通常没有文字
+    for (const el of document.querySelectorAll('div,button,a')) {
+      if (el.closest('#tts-mode-toggle')) continue;
+      if (!visible(el)) continue;
+      const ours = el.classList.contains('tts-nav-hidden');
+      const r = el.getBoundingClientRect();
+      if (!ours && (r.left >= 90 || r.top <= 100)) continue;
+      if (!(el.querySelector('svg') || el.querySelector('img'))) continue;
+      if ((el.innerText || '').trim()) continue; // 有文字的交给前两步
+      const item = clickableOf(el);
+      if (!item) continue;
+      // 不要误把整个侧栏容器当成一个分组
+      if (item === el && el.querySelectorAll('a,button').length > 1) continue;
+      addCandidate(out, item);
     }
     return out;
   }

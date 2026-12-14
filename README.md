@@ -4,7 +4,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Chrome-MV3-fe2c55?style=flat-square&logo=googlechrome&logoColor=white" alt="Chrome MV3" />
-  <img src="https://img.shields.io/badge/version-0.16.1-111827?style=flat-square" alt="version" />
+  <img src="https://img.shields.io/badge/version-0.16.2-111827?style=flat-square" alt="version" />
   <img src="https://img.shields.io/badge/backend-none-0ea5e9?style=flat-square" alt="no backend" />
   <img src="https://img.shields.io/badge/Feishu-Bot-3370ff?style=flat-square" alt="Feishu" />
   <img src="https://img.shields.io/badge/license-MIT-2fbf71?style=flat-square" alt="MIT" />

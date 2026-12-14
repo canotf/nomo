@@ -35,7 +35,15 @@
         if (isList) {
           try {
             p.then((res) => {
-              if (res && res.ok) res.clone().text().then(cacheSamples).catch(() => {});
+              if (res && res.ok)
+                res
+                  .clone()
+                  .text()
+                  .then((text) => {
+                    cacheSamples(text);
+                    cacheListIds(text);
+                  })
+                  .catch(() => {});
             }).catch(() => {});
           } catch (e) {
             /* ignore */
@@ -82,11 +90,25 @@
             skuId: String((it && it.platformSkuId) || ''),
             title: String((it && it.title) || ''),
             skuName: String((it && it.skuSubName) || ''),
+            quantity: Number((it && it.quantity) || 0),
             index: Number((it && it.platformOrderItemIndex) || 0),
           }))
           .filter((x) => x.productId || x.skuId)
           .sort((a, b) => a.index - b.index);
       }
+    } catch (e) {
+      /* ignore */
+    }
+  }
+
+  // 当前页订单 ID 列表（只由主列表响应更新，样品补查不覆盖）
+  function cacheListIds(text) {
+    try {
+      const j = JSON.parse(text);
+      const list = (j && j.packageList) || [];
+      window.__ttsLastListIds = list
+        .map((p) => String((p && p.opOrderPackageId) || ''))
+        .filter(Boolean);
     } catch (e) {
       /* ignore */
     }
@@ -293,6 +315,7 @@
           xhr.__ttsSampleCached = true;
           try {
             cacheSamples(xhr.responseText);
+            cacheListIds(xhr.responseText);
           } catch (e) {
             /* ignore */
           }
