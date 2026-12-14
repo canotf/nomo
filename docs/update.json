@@ -1,11 +1,11 @@
 {
-  "version": "0.16.1",
-  "releasedAt": "2026-12-12T10:07:05.021Z",
-  "notes": "修复：「移入待打单」不再展开「更多」菜单，直接点击 DOM 中妙手原生的「移入待打单」按钮",
-  "url": "https://gitee.com/gdpyy/nomo/releases/tag/v0.16.1",
-  "download": "https://gitee.com/gdpyy/nomo/raw/main/dist/nomo-extension-v0.16.1.zip",
-  "sha256": "5decc53bd60f0a16a7251d7db90c9f2dd31395a3b4dc24c7000adfd2761ef367",
-  "size": 708365,
+  "version": "0.16.2",
+  "releasedAt": "2026-12-14T08:18:09.238Z",
+  "notes": "修复：广告后台简洁模式在 SPA 切换页面后失效；改为按 href/aria + 位置识别图标导航，并监听 DOM 变化重新应用，保留概览 / GMV Max / 账单 · 修复：简洁模式仍保留「工具」分组；补齐纯图标分组和「事件管理工具 / 创意素材库」的隐藏 · 新增：订单列表选中统计（多件 / 多 SKU / SKU 不同），追加在原生「已选 X / X 条」后面，紫色加粗 · 修复：选中数量改用页面原生计数，全选时用当前页全部订单补齐；SKU 优先读表格显示，缓存兜底；缓存商品数量用于「多件」",
+  "url": "https://gitee.com/gdpyy/nomo/releases/tag/v0.16.2",
+  "download": "https://gitee.com/gdpyy/nomo/raw/main/dist/nomo-extension-v0.16.2.zip",
+  "sha256": "90a0d22daeb2f315223fa391295f4cd0fd7678b82c178207aa622d42905ae2b6",
+  "size": 711065,
   "minChrome": "110",
-  "releaseNotes": "https://gitee.com/gdpyy/nomo/blob/main/docs/releases/v0.16.1.md"
+  "releaseNotes": "https://gitee.com/gdpyy/nomo/blob/main/docs/releases/v0.16.2.md"
 }

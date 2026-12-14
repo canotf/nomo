@@ -338,6 +338,187 @@
     }
   }
 
+  /* ---------------- 选中订单 SKU 统计 ---------------- */
+  function selectedRows() {
+    return [...document.querySelectorAll('.package-virtual-table__row')].filter((row) => {
+      const cb = row.querySelector('input[type="checkbox"]');
+      return !!(cb && cb.checked);
+    });
+  }
+
+  function parseDomItem(row) {
+    const text = row && row.innerText ? row.innerText : '';
+    const skus = [
+      ...new Set(
+        [...text.matchAll(/SKU\s*ID[:：]\s*([0-9A-Za-z_-]+)/gi)].map((m) => m[1])
+      ),
+    ];
+    let qty = 0;
+    const multi = /多件\s*[*×xX]\s*(\d+)/.exec(text);
+    if (multi) qty = Number(multi[1]) || 0;
+    if (!qty) {
+      const qs = [...text.matchAll(/[×xX]\s*(\d+)/g)]
+        .map((m) => Number(m[1]))
+        .filter((n) => n > 0);
+      if (qs.length) qty = Math.max(...qs);
+    }
+    if (!qty && skus.length) qty = 1;
+    return { skus, qty };
+  }
+
+  function rowItemInfo(row) {
+    const id = String(row && row.id ? row.id : '');
+    const items = (window.__ttsOrderItemMap && window.__ttsOrderItemMap[id]) || [];
+    const dom = parseDomItem(row);
+    const mapQty = items.reduce((a, it) => a + (Number(it.quantity) || 0), 0);
+    const mapSkus = [...new Set(items.map((it) => String(it.skuId || '')).filter(Boolean))];
+    return {
+      skus: dom.skus.length ? dom.skus : mapSkus,
+      qty: mapQty > 0 ? mapQty : dom.qty,
+    };
+  }
+
+  function rowById(id) {
+    for (const row of document.querySelectorAll('.package-virtual-table__row')) {
+      if (String(row.id || '') === String(id)) return row;
+    }
+    return null;
+  }
+
+  function itemInfoForId(id) {
+    const row = rowById(id);
+    if (row) return rowItemInfo(row);
+    const items = (window.__ttsOrderItemMap && window.__ttsOrderItemMap[String(id)]) || [];
+    return {
+      skus: [...new Set(items.map((it) => String(it.skuId || '')).filter(Boolean))],
+      qty: items.reduce((a, it) => a + (Number(it.quantity) || 0), 0),
+    };
+  }
+
+  function findSelectedCountEl() {
+    const re = /^已选\s*\d+\s*[/／]\s*\d+\s*条/;
+    const els = [...document.querySelectorAll('div,span,p')]
+      .filter((el) => el.id !== 'nomo-sku-stats-line')
+      .filter((el) => {
+        if (el.dataset && el.dataset.nomoSelected === '1') return true;
+        const t = (el.innerText || '').trim();
+        return re.test(t) && t.length < 80;
+      })
+      .sort((a, b) => (a.innerText || '').length - (b.innerText || '').length);
+    const el = els[0] || null;
+    if (el) el.dataset.nomoSelected = '1';
+    return el;
+  }
+
+  function nativeSelection() {
+    const el = findSelectedCountEl();
+    const text = el ? el.innerText || '' : '';
+    const m = /已选\s*(\d+)\s*[/／]\s*(\d+)\s*条/.exec(text);
+    return {
+      el,
+      selected: m ? Number(m[1]) : 0,
+      total: m ? Number(m[2]) : 0,
+    };
+  }
+
+  function selectionStats(native) {
+    const domRows = selectedRows();
+    let infos = [];
+
+    // 全选时 DOM 可能只渲染了可视行；用当前页订单 ID 列表补齐
+    if (native.selected > 0 && native.selected >= native.total && native.total > 0) {
+      const ids =
+        Array.isArray(window.__ttsLastListIds) && window.__ttsLastListIds.length
+          ? window.__ttsLastListIds
+          : window.__ttsOrderItemMap
+            ? Object.keys(window.__ttsOrderItemMap)
+            : [];
+      infos = ids.map(itemInfoForId).filter((info) => info.skus.length || info.qty);
+    }
+
+    if (!infos.length) {
+      infos = domRows.map(rowItemInfo).filter((info) => info.skus.length || info.qty);
+    }
+
+    const sets = infos.map((info) => info.skus).filter((set) => set.length);
+    const multiSku = sets.filter((set) => set.length > 1).length;
+    const multiItem = infos.filter((info) => Number(info.qty) > 1).length;
+
+    const keys = sets.map((set) => [...set].sort().join(','));
+    const counts = new Map();
+    for (const key of keys) counts.set(key, (counts.get(key) || 0) + 1);
+    let modeKey = '';
+    let modeCount = 0;
+    for (const [key, count] of counts) {
+      if (count > modeCount) {
+        modeKey = key;
+        modeCount = count;
+      }
+    }
+    const diff = keys.filter((key) => key !== modeKey).length;
+
+    return {
+      selected: native.selected || domRows.length,
+      total: native.total || domRows.length,
+      multiItem,
+      multiSku,
+      diff,
+    };
+  }
+
+  function updateSelectionStats() {
+    if (!/^\/order\/package/.test(location.pathname)) {
+      const oldLine = document.getElementById('nomo-sku-stats-line');
+      const oldSpan = document.getElementById('nomo-sku-stats');
+      if (oldLine) oldLine.remove();
+      if (oldSpan) oldSpan.remove();
+      return;
+    }
+
+    // 之前放在批量栏下面的那一行不再使用
+    const oldLine = document.getElementById('nomo-sku-stats-line');
+    if (oldLine) oldLine.remove();
+
+    const native = nativeSelection();
+    let span = document.getElementById('nomo-sku-stats');
+    if (!native.el || !native.selected) {
+      if (span) span.remove();
+      return;
+    }
+
+    const stats = selectionStats(native);
+    const parts = [];
+    if (stats.multiItem > 0) parts.push(`${stats.multiItem} 条多件`);
+    if (stats.multiSku > 0) parts.push(`${stats.multiSku} 条多 SKU`);
+    if (stats.diff > 0) parts.push(`${stats.diff} 条 SKU 不同`);
+    const suffix = parts.join('；');
+
+    if (!suffix) {
+      if (span) span.remove();
+      return;
+    }
+
+    if (!span || span.parentElement !== native.el) {
+      if (span) span.remove();
+      span = document.createElement('span');
+      span.id = 'nomo-sku-stats';
+      native.el.appendChild(span);
+    }
+    span.textContent = `；${suffix}`;
+    span.style.cssText = 'color:#7c3aed;font-weight:700;';
+  }
+
+  let statsTimer = null;
+  const scheduleStats = () => {
+    if (statsTimer) return;
+    statsTimer = setTimeout(() => {
+      statsTimer = null;
+      updateSelectionStats();
+    }, 120);
+  };
+  document.addEventListener('change', scheduleStats, true);
+  document.addEventListener('click', scheduleStats, true);
+
   /* ---------------- 按钮注入 ---------------- */
   function makeBtn(id, label, primary, onClick) {
     const btn = document.createElement('button');
@@ -409,6 +590,8 @@
 
   setInterval(() => {
     inject();
+    updateSelectionStats();
   }, 1500);
   inject();
+  updateSelectionStats();
 })();

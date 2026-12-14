@@ -4,7 +4,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Chrome-MV3-fe2c55?style=flat-square&logo=googlechrome&logoColor=white" alt="Chrome MV3" />
-  <img src="https://img.shields.io/badge/version-0.16.1-111827?style=flat-square" alt="version" />
+  <img src="https://img.shields.io/badge/version-0.16.2-111827?style=flat-square" alt="version" />
   <img src="https://img.shields.io/badge/backend-none-0ea5e9?style=flat-square" alt="no backend" />
   <img src="https://img.shields.io/badge/Feishu-Bot-3370ff?style=flat-square" alt="Feishu" />
   <img src="https://img.shields.io/badge/license-MIT-2fbf71?style=flat-square" alt="MIT" />
@@ -208,7 +208,7 @@ NOMO 把这些动作收进一个 Chrome 扩展里：
 
 | 功能 | 说明 |
 | --- | --- |
-| **广告后台简洁模式** | 隐藏广告后台多余的导航，只保留 GMV Max 与账单；顶部按钮可切回默认模式 |
+| **广告后台简洁模式** | 只保留主页概览、GMV Max 与账单；切换页面后仍然生效，顶部按钮可切回默认模式 |
 | **店铺任务一键完成** | 在 `/challenges/missions` 的「商品折扣 N 个」旁注入按钮，打开遮罩层选一个商品，自动「创建 → 等待 → 终止」直到完成数量 |
 | **联盟页返回顶部** | 滚动超过 300px 后右下角渐显红色回顶按钮，支持页面内部滚动容器 |
 | **达人详情二维码固定** | 达人详情页把悬浮才显示的 160×160 二维码固定到图标左侧，方便直接扫码 |

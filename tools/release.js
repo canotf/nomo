@@ -164,6 +164,16 @@ function writeReleaseNotes(section) {
 
 /* ---------------- 主流程 ---------------- */
 const changed = buildZip(EXT_DIR, zipPath);
+
+// 只保留当前版本的安装包，旧 zip 从工作区移除（历史提交仍会保留旧 blob）
+let removedOld = 0;
+for (const name of fs.readdirSync(DIST_DIR)) {
+  if (!/^nomo-extension-v.*\.zip$/.test(name)) continue;
+  const p = path.join(DIST_DIR, name);
+  if (p === zipPath) continue;
+  fs.rmSync(p);
+  removedOld++;
+}
 const buf = fs.readFileSync(zipPath);
 const sha256 = crypto.createHash('sha256').update(buf).digest('hex');
 
@@ -209,6 +219,7 @@ if (args.includes('--push')) {
 console.log('');
 console.log(`version   ${version}`);
 console.log(`files     ${changed}`);
+console.log(`old zips  ${removedOld} removed`);
 console.log(`zip       ${path.relative(ROOT, zipPath)}  (${(buf.length / 1024 / 1024).toFixed(2)} MB)`);
 console.log(`sha256    ${sha256}`);
 console.log(`notes     ${path.relative(ROOT, notesFile)}`);

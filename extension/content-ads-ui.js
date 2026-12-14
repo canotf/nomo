@@ -95,9 +95,10 @@
   })();
 
   const KEY = 'adsSimpleMode';
-  const KEEP_RE = /(gmv[\s-]?max)|(\/i18n\/gmv-max)|(\/i18n\/billing)|账单|billing/i;
-  const LABEL_RE =
-    /^(Dashboard|仪表盘|Campaigns|广告计划|Tools|工具|Analytics|数据分析|Assets|资产|Custom reports|自定义报表|Billing|账单|Account settings|账号设置|GMV Max|More tools|更多工具|Events Manager|Catalog Manager|Creative Library|Audience|受众)$/i;
+  const KEEP_RE =
+    /(gmv[\s-]?max)|(\/gmv-max)|(billing)|(\/billing)|(\/account\/payment)|(账单)|(结算)|(付款)|(dashboard)|(overview)|(概览)|(仪表盘)|(\bhome\b)|(\/i18n\/?$)/i;
+  const NAV_LABEL_RE =
+    /^(Dashboard|仪表盘|Campaigns|广告计划|Tools|工具|Analytics|数据分析|Assets|资产|Custom reports|自定义报表|Billing|账单|Account settings|账号设置|GMV Max|More tools|更多工具|Events Manager|事件管理工具|Creative Library|创意素材库|Catalog Manager|Audience|受众|概览|主页|Home)$/i;
 
   let simple = true;
 
@@ -105,11 +106,11 @@
   css.textContent = `
     #tts-mode-toggle {
       position: fixed; top: 8px; left: 210px; z-index: 2147483000;
-      height: 24px; padding: 0 10px; border-radius: 12px; border: 1px solid #d9d9d9;
-      background: #fff; color: #333; font: 12px/22px -apple-system,"Microsoft YaHei",sans-serif;
+      height: 24px; padding: 0 10px; border-radius: 12px; border: 1px solid #e5e0f0;
+      background: #fff; color: #4b4356; font: 12px/22px -apple-system,"Microsoft YaHei",sans-serif;
       cursor: pointer; box-shadow: 0 1px 3px rgba(0,0,0,.08);
     }
-    #tts-mode-toggle:hover { border-color: #1677ff; color: #1677ff; }
+    #tts-mode-toggle:hover { border-color: #7c3aed; color: #7c3aed; }
     .tts-nav-hidden { display: none !important; }
   `;
   document.documentElement.appendChild(css);
@@ -130,23 +131,105 @@
 
   // 找到真正可点击的导航项
   function clickableOf(el) {
-    return el.closest('a, button, li, [role="menuitem"], [role="tab"]') || el;
+    return el.closest('a, button, li, [role="menuitem"], [role="tab"], [role="button"]') || el;
+  }
+
+  function navHref(el) {
+    if (!el) return '';
+    const a = el.closest ? el.closest('a[href]') : null;
+    const inner = el.querySelector ? el.querySelector('a[href]') : null;
+    return (
+      (a && a.getAttribute('href')) ||
+      (inner && inner.getAttribute('href')) ||
+      (el.getAttribute && el.getAttribute('href')) ||
+      ''
+    );
+  }
+
+  function navLabel(el) {
+    if (!el) return '';
+    const a = el.closest ? el.closest('a[href]') : null;
+    const inner = el.querySelector ? el.querySelector('a[href]') : null;
+    return [
+      el.innerText,
+      el.textContent,
+      el.getAttribute && el.getAttribute('aria-label'),
+      el.getAttribute && el.getAttribute('title'),
+      el.getAttribute && el.getAttribute('data-testid'),
+      navHref(el),
+      a && a.getAttribute('href'),
+      inner && inner.getAttribute('href'),
+    ]
+      .filter(Boolean)
+      .join(' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function addCandidate(out, el) {
+    if (!el || el.closest('#tts-mode-toggle')) return;
+    if (!out.includes(el)) out.push(el);
   }
 
   function candidates() {
     const out = [];
-    for (const el of document.querySelectorAll('a, button, [role="menuitem"], [role="tab"], span, div')) {
-      const t = (el.innerText || '').trim();
-      if (!t || t.length > 20) continue;
-      if (!LABEL_RE.test(t)) continue;
+    const visible = (el) => {
+      if (el.classList && el.classList.contains('tts-nav-hidden')) return true;
       const r = el.getBoundingClientRect();
-      if (r.width < 20 || r.height < 12) continue;
-      // 只处理顶部导航条或左侧栏
-      const inTop = r.y < 90 && r.x < window.innerWidth * 0.95;
-      const inLeft = r.x < 90 && r.y > 60;
-      if (!inTop && !inLeft) continue;
+      const cs = getComputedStyle(el);
+      return r.width > 10 && r.height > 10 && cs.display !== 'none' && cs.visibility !== 'hidden';
+    };
+    const inNavArea = (r) => (r.left < 140 && r.top > 20) || r.top < 95;
+
+    // 1) 可点击节点：左侧图标栏通常是 <a href> / button，文字可能被折叠掉
+    for (const el of document.querySelectorAll(
+      'a[href],button,[role="menuitem"],[role="tab"],[role="button"]'
+    )) {
+      if (!visible(el)) continue;
+      const ours = el.classList.contains('tts-nav-hidden');
+      const r = el.getBoundingClientRect();
+      if (!ours && !inNavArea(r)) continue;
+      const href = navHref(el);
+      const text = (el.innerText || '').trim();
+      const role = String(el.getAttribute('role') || '').toLowerCase();
+      const hasIcon = !!(el.querySelector('svg') || el.querySelector('img'));
+      const inLeft = r.left < 140 && r.top > 20;
+      const looksNav =
+        /\/i18n\//.test(href) ||
+        /\/account\//.test(href) ||
+        role === 'menuitem' ||
+        role === 'tab' ||
+        NAV_LABEL_RE.test(text) ||
+        (inLeft && hasIcon && (href || el.getAttribute('aria-label') || el.getAttribute('title')));
+      if (!looksNav) continue;
+      addCandidate(out, clickableOf(el));
+    }
+
+    // 2) 顶部导航可能是 span/div 文本，没有 href
+    for (const el of document.querySelectorAll('span,div')) {
+      if (el.closest('#tts-mode-toggle')) continue;
+      const text = (el.innerText || '').trim();
+      if (!text || text.length > 20 || !NAV_LABEL_RE.test(text)) continue;
+      if (!visible(el)) continue;
+      const ours = el.classList.contains('tts-nav-hidden');
+      const r = el.getBoundingClientRect();
+      if (!ours && !inNavArea(r)) continue;
+      addCandidate(out, clickableOf(el));
+    }
+    // 3) 左侧纯图标分组（例如「工具」分组）：图标 + 展开箭头，通常没有文字
+    for (const el of document.querySelectorAll('div,button,a')) {
+      if (el.closest('#tts-mode-toggle')) continue;
+      if (!visible(el)) continue;
+      const ours = el.classList.contains('tts-nav-hidden');
+      const r = el.getBoundingClientRect();
+      if (!ours && (r.left >= 90 || r.top <= 100)) continue;
+      if (!(el.querySelector('svg') || el.querySelector('img'))) continue;
+      if ((el.innerText || '').trim()) continue; // 有文字的交给前两步
       const item = clickableOf(el);
-      if (!out.includes(item)) out.push(item);
+      if (!item) continue;
+      // 不要误把整个侧栏容器当成一个分组
+      if (item === el && el.querySelectorAll('a,button').length > 1) continue;
+      addCandidate(out, item);
     }
     return out;
   }
@@ -157,22 +240,19 @@
     if (!simple) return;
 
     for (const it of items) {
-      const text = (it.innerText || '').trim();
-      const href = (it.querySelector('a') && it.querySelector('a').getAttribute('href')) || (it.getAttribute && it.getAttribute('href')) || '';
-      if (KEEP_RE.test(text) || KEEP_RE.test(href)) continue;
+      const label = navLabel(it);
+      if (KEEP_RE.test(label)) continue;
       it.classList.add('tts-nav-hidden');
     }
   }
 
   function setMode(next) {
     simple = !!next;
-    if (!simple) {
-      // 切回默认模式：先把状态落库，再刷新页面让平台自己重新渲染
-      chrome.storage.local.set({ [KEY]: false }, () => setTimeout(() => location.reload(), 100));
-      paint();
-      return;
+    try {
+      chrome.storage.local.set({ [KEY]: simple });
+    } catch (e) {
+      /* ignore */
     }
-    chrome.storage.local.set({ [KEY]: true });
     paint();
     apply();
   }
@@ -188,15 +268,25 @@
     apply();
   }
 
-  let timer = null;
-  const reapply = () => {
-    if (timer) return;
-    timer = setTimeout(() => {
-      timer = null;
+  let applyTimer = null;
+  const scheduleApply = () => {
+    if (applyTimer) return;
+    applyTimer = setTimeout(() => {
+      applyTimer = null;
       if (!document.getElementById('tts-mode-toggle')) buildToggle();
       apply();
-    }, 800);
+    }, 300);
   };
-  window.addEventListener('popstate', reapply);
-  setInterval(reapply, 2000);
+
+  try {
+    new MutationObserver(scheduleApply).observe(document.documentElement, {
+      childList: true,
+      subtree: true,
+    });
+  } catch (e) {
+    /* ignore */
+  }
+  window.addEventListener('popstate', scheduleApply);
+  window.addEventListener('hashchange', scheduleApply);
+  setInterval(scheduleApply, 2000);
 })();
