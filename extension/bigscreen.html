@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>NOMO · 运营指挥屏</title>
+    <link rel="icon" href="icons/icon48.png" />
+    <link rel="stylesheet" href="bigscreen.css" />
+  </head>
+  <body>
+    <div class="viewport" id="viewport">
+      <div class="stage" id="stage">
+        <div class="stage-grid" aria-hidden="true"></div>
+        <div class="stage-glow stage-glow-a" aria-hidden="true"></div>
+        <div class="stage-glow stage-glow-b" aria-hidden="true"></div>
+
+        <header class="topbar">
+          <div class="brand">
+            <img class="brand-mark" src="icons/icon128.png" alt="NOMO" />
+            <div class="brand-text">
+              <div class="brand-line">
+                <span class="brand-word">NOMO</span>
+                <span class="brand-sub">运营指挥屏</span>
+              </div>
+              <span class="brand-en">TIKTOK SHOP · OPERATIONS</span>
+            </div>
+          </div>
+
+          <div class="shop-block">
+            <span class="live-dot"></span>
+            <span id="shop-name">识别中…</span>
+            <span class="shop-region" id="shop-region"></span>
+          </div>
+
+          <div class="top-status" id="top-status">
+            <span class="status-chip"><i></i><b>LIVE</b></span>
+            <span class="top-updated" id="top-updated">等待数据</span>
+          </div>
+
+          <div class="clock-block">
+            <span class="date" id="clock-date">—</span>
+            <span class="time" id="clock-time">--:--:--</span>
+          </div>
+
+          <div class="top-actions">
+            <button type="button" id="refresh" title="刷新数据">↻</button>
+            <button type="button" id="fullscreen" title="全屏">⛶</button>
+          </div>
+        </header>
+
+        <main class="layout">
+          <section class="kpis" id="kpis" aria-label="核心指标"></section>
+
+          <section class="panel hourly">
+            <div class="panel-head">
+              <div>
+                <span class="panel-kicker" id="hourly-kicker">TODAY / GMT</span>
+                <h2>今日 GMV / 订单</h2>
+              </div>
+              <div class="hourly-side">
+                <span class="panel-meta" id="hourly-meta">—</span>
+                <span class="chart-legend"><i class="gmv"></i>GMV<i class="orders"></i>订单</span>
+              </div>
+            </div>
+            <div class="chart" id="hourly-chart"></div>
+          </section>
+
+          <section class="panel ads">
+            <div class="panel-head">
+              <div>
+                <span class="panel-kicker">GMV MAX / ADS</span>
+                <h2>广告效率</h2>
+              </div>
+              <span class="panel-meta" id="ads-meta">—</span>
+            </div>
+            <div class="ads-body" id="ads-body"></div>
+          </section>
+
+          <section class="panel status">
+            <div class="panel-head">
+              <div>
+                <span class="panel-kicker">ORDERS / STATUS</span>
+                <h2>订单状态</h2>
+              </div>
+              <span class="panel-meta" id="status-meta">—</span>
+            </div>
+            <div class="status-body" id="status-body"></div>
+          </section>
+
+          <section class="panel cancel">
+            <div class="panel-head">
+              <div>
+                <span class="panel-kicker">CANCELLED / ORDERS</span>
+                <h2>取消订单</h2>
+              </div>
+              <span class="panel-meta" id="cancel-meta">近 7 天</span>
+            </div>
+            <div class="cancel-body" id="cancel-body"></div>
+          </section>
+
+          <section class="panel products">
+            <div class="panel-head">
+              <div>
+                <span class="panel-kicker">TOP PRODUCTS / TODAY</span>
+                <h2>今日热卖</h2>
+              </div>
+              <span class="panel-meta">按 GMV</span>
+            </div>
+            <div class="products-body" id="products-body"></div>
+          </section>
+
+          <section class="panel pending">
+            <div class="panel-head">
+              <div>
+                <span class="panel-kicker">ACTION REQUIRED</span>
+                <h2>待处理</h2>
+              </div>
+              <button type="button" class="mini-link" id="open-dashboard">打开面板 ↗</button>
+            </div>
+            <div class="pending-body" id="pending-body"></div>
+          </section>
+        </main>
+
+        <footer class="footer">
+          <div class="ticker">
+            <span class="ticker-label">SIGNAL</span>
+            <div class="ticker-window"><div class="ticker-track" id="ticker-track">正在读取店铺信号…</div></div>
+          </div>
+          <div class="sources" id="sources"></div>
+        </footer>
+
+        <div class="loading" id="loading">
+          <img class="loading-mark" src="icons/icon128.png" alt="" />
+          <div class="loading-text">
+            <b>正在同步店铺数据</b>
+            <span>客户消息 · 广告 · 妙手订单 · 评价</span>
+          </div>
+          <div class="loading-bar"><i></i></div>
+        </div>
+
+        <div class="empty-overlay" id="empty-overlay">
+          <div class="empty-card">
+            <span class="empty-kicker">NO SHOP / NOT READY</span>
+            <h3>还没有识别到店铺</h3>
+            <p>请先在当前浏览器登录 TikTok 卖家后台和妙手 ERP，然后点击右上角刷新。</p>
+            <button type="button" id="empty-refresh">重新读取</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="bigscreen.js"></script>
+  </body>
+</html>

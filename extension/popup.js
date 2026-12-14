@@ -1,12 +1,5 @@
 const $ = (id) => document.getElementById(id);
 
-function fmtTime(iso) {
-  if (!iso) return '—';
-  const d = new Date(iso);
-  const p = (n) => String(n).padStart(2, '0');
-  return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
-}
-
 function fmtLeft(ms) {
   if (!Number.isFinite(ms)) return '—';
   if (ms <= 0) return '已结束';
@@ -275,7 +268,6 @@ async function paintCached() {
     withSig('missions', snap.data && snap.data.missions, () => renderMissions(snap.data && snap.data.missions));
     withSig('orders', snap.data && snap.data.erp, () => renderOrders(snap.data && snap.data.erp));
     withSig('wallet', snap.data && snap.data.wallet, () => renderWallet(snap.data && snap.data.wallet));
-    $('updated').textContent = fmtTime(snap.at);
     $('dot').className = 'dot ok';
   }
 }
@@ -298,16 +290,14 @@ async function load(showSpinner = true) {
       withSig('orders', d.erp, () => renderOrders(d.erp));
       withSig('wallet', d.wallet, () => renderWallet(d.wallet));
       $('dot').className = 'dot ok';
-      $('updated').textContent = fmtTime(new Date().toISOString());
       await chrome.storage.local.set({
         snapshot: { at: new Date().toISOString(), data: d, chat: st2.chatState },
       });
     } else {
       $('shop-name').textContent = dash && dash.error === 'NO_SHOP' ? '未识别到店铺' : '读取失败';
-      $('updated').textContent = '';
     }
   } catch (e) {
-    $('updated').textContent = '读取失败';
+    /* 保留上次快照 */
   } finally {
     for (const k of ['chat', 'ads', 'seckill', 'ratings', 'missions', 'orders', 'wallet', 'notify']) setSpin(k, false);
   }
@@ -375,6 +365,10 @@ async function paintNotify() {
 
 $('settings')?.addEventListener('click', () => {
   chrome.runtime.openOptionsPage();
+});
+
+$('bigscreen')?.addEventListener('click', () => {
+  chrome.tabs.create({ url: chrome.runtime.getURL('bigscreen.html') });
 });
 
 $('notify-save').addEventListener('click', async () => {

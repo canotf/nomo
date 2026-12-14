@@ -1,11 +1,11 @@
 {
-  "version": "0.16.2",
-  "releasedAt": "2026-12-14T08:18:09.238Z",
-  "notes": "修复：广告后台简洁模式在 SPA 切换页面后失效；改为按 href/aria + 位置识别图标导航，并监听 DOM 变化重新应用，保留概览 / GMV Max / 账单 · 修复：简洁模式仍保留「工具」分组；补齐纯图标分组和「事件管理工具 / 创意素材库」的隐藏 · 新增：订单列表选中统计（多件 / 多 SKU / SKU 不同），追加在原生「已选 X / X 条」后面，紫色加粗 · 修复：选中数量改用页面原生计数，全选时用当前页全部订单补齐；SKU 优先读表格显示，缓存兜底；缓存商品数量用于「多件」",
-  "url": "https://gitee.com/gdpyy/nomo/releases/tag/v0.16.2",
-  "download": "https://gitee.com/gdpyy/nomo/raw/main/dist/nomo-extension-v0.16.2.zip",
-  "sha256": "90a0d22daeb2f315223fa391295f4cd0fd7678b82c178207aa622d42905ae2b6",
-  "size": 711065,
+  "version": "0.17.0",
+  "releasedAt": "2026-12-14T13:43:43.451Z",
+  "notes": "新增：运营指挥屏（数据大屏）——独立大屏页面，1600×900 舞台等比适配 MacBook 小屏到 4K，支持全屏、手动刷新与 60 秒自动刷新 · 新增：大屏 8 项 KPI、今日 GMV / 订单小时趋势（悬浮显示各小时 GMV / 订单 / 客单价）、广告效率、订单状态、取消订单近 7 天柱状图与累计总数/取消率/主因、今日热卖、待处理与底部信号滚动 · 新增：大屏订单数据优先读取 TikTok 卖家后台（今日/昨日 GMV、订单、小时趋势、Top 商品、状态总数、已取消订单），读取失败自动回退妙手 ERP · 新增：弹窗与侧边栏顶部增加大屏入口",
+  "url": "https://gitee.com/gdpyy/nomo/releases/tag/v0.17.0",
+  "download": "https://gitee.com/gdpyy/nomo/raw/main/dist/nomo-extension-v0.17.0.zip",
+  "sha256": "91d086ce74e7fd7ff7c36f725f9cedb6fbb1564690449f6626eb9fb5a91d94e6",
+  "size": 737019,
   "minChrome": "110",
-  "releaseNotes": "https://gitee.com/gdpyy/nomo/blob/main/docs/releases/v0.16.2.md"
+  "releaseNotes": "https://gitee.com/gdpyy/nomo/blob/main/docs/releases/v0.17.0.md"
 }

@@ -274,6 +274,11 @@ $('update-open').addEventListener('click', async () => {
   chrome.tabs.create({ url });
 });
 
+/* ---------------- 数据大屏 ---------------- */
+$('bigscreen-open').addEventListener('click', () => {
+  chrome.tabs.create({ url: chrome.runtime.getURL('bigscreen.html') });
+});
+
 try {
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local') return;
