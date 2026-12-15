@@ -24,7 +24,8 @@
     "https://*.ibyteimg.com/*",
     "https://gitee.com/*",
     "https://*.gitee.com/*",
-    "https://*.giteeusercontent.com/*"
+    "https://*.giteeusercontent.com/*",
+    "http://127.0.0.1:17890/*"
   ],
   "background": {
     "service_worker": "background-v10.js",

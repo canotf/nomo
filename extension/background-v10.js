@@ -5,11 +5,23 @@ import { annotatePdfBase64 } from './lib/annotate.js';
 import { buildShopReport } from './lib/report.js';
 import { buildDashboard } from './lib/dashboard.js';
 import { getShopProfile, detectProfileDetailed } from './lib/shop.js';
-import { cronMatches } from './lib/cron.js';
+import { cronMatches, isValidCron } from './lib/cron.js';
 import { fetchReturnCounts } from './lib/returns.js';
 import { fetchUnrepliedRatings, fetchLatestRatings } from './lib/ratings.js';
 import { fetchMissions } from './lib/missions.js';
 import { buildBigscreen } from './lib/bigscreen.js';
+import {
+  pushShopRegister,
+  pushChatSnapshot,
+  pushReturnsSnapshot,
+  pushRatingsSnapshot,
+  pushDashboardSnapshot,
+  pushSettingsSnapshot,
+  flushHub,
+  getHubStatus,
+  pollHubCommands,
+  reportHubCommand,
+} from './lib/hub.js';
 import { fetchUpdateManifest, isNewer, normalizeVersion, RELEASE_PAGE } from './lib/update.js';
 
 const CHAT_ALARM = 'tts-chat';
@@ -17,6 +29,8 @@ const REPORT_ALARM = 'tts-report';
 const RETURNS_ALARM = 'tts-returns';
 const RATINGS_ALARM = 'tts-ratings';
 const UPDATE_ALARM = 'tts-update';
+const HUB_ALARM = 'tts-hub';
+const HUB_SNAPSHOT_ALARM = 'tts-hub-snapshot';
 
 /* ---------------- 通知 ---------------- */
 async function notifyConfig() {
@@ -282,6 +296,7 @@ async function pollChat() {
     }
     const prev = (await chrome.storage.local.get('chatState')).chatState || { total: 0 };
     await chrome.storage.local.set({ chatState: { shop, total, rows, at: Date.now() } });
+    await pushChatSnapshot(p, total, rows.sort((a, b) => b.count - a.count)).catch(() => {});
     if (total > Number(prev.total || 0) && rows.length) {
       const lines = rows.sort((a, b) => b.count - a.count).slice(0, 10).map((r) => `${r.name}：${r.count} 条`).join('\n');
       await sendNotify(`【${shop}】${rows.length} 人发来 ${total} 条未读\n${lines}`);
@@ -439,6 +454,15 @@ async function pollReturns() {
     unread,
   };
   await chrome.storage.local.set({ returnsState: next });
+  await pushReturnsSnapshot(p, {
+    merchant: next.merchant.count,
+    platform: next.platform.count,
+    unread,
+    merchantUnread: unreadMerchant.length,
+    platformUnread: unreadPlatform.length,
+    merchantIds: merchantIds,
+    platformIds: platformIds,
+  }).catch(() => {});
 
   const prevUnread = Number(prev.unread || 0);
   if (!isFirst && unread > prevUnread) {
@@ -458,6 +482,18 @@ async function ackReturns() {
   cur.read = [...new Set([...(cur.read || []), ...all])].slice(-4000);
   cur.unread = 0;
   await chrome.storage.local.set({ returnsState: cur });
+  const p = await getShopProfile().catch(() => null);
+  if (p && p.sellerId) {
+    const now = Date.now();
+    await pushReturnsSnapshot(p, {
+      merchant: Number(cur.merchant && cur.merchant.count) || 0,
+      platform: Number(cur.platform && cur.platform.count) || 0,
+      unread: 0,
+      merchantIds: (cur.merchant && cur.merchant.ids) || [],
+      platformIds: (cur.platform && cur.platform.ids) || [],
+      eventId: `returns:tt:${p.sellerId}:${now}:ack`,
+    }).catch(() => {});
+  }
 }
 
 /* ---------------- 未回复评价（飞书提醒） ---------------- */
@@ -476,6 +512,7 @@ async function pollRatings() {
   // 第一次只记录，不推送
   if (!prev) {
     await chrome.storage.local.set({ ratingsState: { ids, count: r.count, at: now } });
+    await pushRatingsSnapshot(p, { count: r.count, items: r.items }).catch(() => {});
     return;
   }
 
@@ -507,6 +544,164 @@ async function pollRatings() {
   }
 
   await chrome.storage.local.set({ ratingsState: { ids, count: r.count, at: now } });
+  await pushRatingsSnapshot(p, { count: r.count, items: r.items }).catch(() => {});
+}
+
+/* ---------------- 本地中台 ---------------- */
+async function pushDashboardNow() {
+  const p = await getShopProfile();
+  if (!p || !p.sellerId) return;
+  try {
+    const data = await buildBigscreen(p);
+    if (data && data.ok) await pushDashboardSnapshot(p, data);
+  } catch (e) {
+    /* 中台没开或平台接口异常时静默，等下次定时器 */
+  }
+}
+
+const SETTINGS_STORAGE_KEYS = [
+  'notify',
+  'reportCron',
+  'theme',
+  'erpFeatures',
+  'sampleQuickData',
+  'updateConfig',
+  'updateInfo',
+  'updateCheckedAt',
+  'updateError',
+  'lastReport',
+];
+
+async function pushSettingsNow() {
+  const p = await getShopProfile().catch(() => null);
+  if (!p || !p.sellerId) return;
+  try {
+    const st = await chrome.storage.local.get(SETTINGS_STORAGE_KEYS);
+    await pushSettingsSnapshot(p, st);
+  } catch (e) {
+    /* 中台没开时静默 */
+  }
+}
+
+let settingsPushTimer = null;
+function scheduleSettingsPush() {
+  clearTimeout(settingsPushTimer);
+  settingsPushTimer = setTimeout(() => {
+    pushSettingsNow().catch(() => {});
+  }, 800);
+}
+
+function isAllowedHubUrl(raw) {
+  try {
+    const u = new URL(String(raw || ''));
+    if (u.protocol !== 'https:') return false;
+    const h = u.hostname;
+    return (
+      h === 'seller.tiktokshopglobalselling.com' ||
+      h === 'ads.tiktok.com' ||
+      h.endsWith('.tiktokshopglobalselling.com') ||
+      h.endsWith('.tiktok.com') ||
+      h.endsWith('.91miaoshou.com') ||
+      h === 'gitee.com' ||
+      h.endsWith('.gitee.com') ||
+      h === 'open.feishu.cn'
+    );
+  } catch (e) {
+    return false;
+  }
+}
+
+async function executeHubCommand(cmd) {
+  const payload = (cmd && cmd.payload) || {};
+  switch (cmd && cmd.type) {
+    case 'refresh':
+      await Promise.allSettled([pollChat(), pollReturns(), pollRatings()]);
+      await pushDashboardNow().catch(() => {});
+      await pushSettingsNow().catch(() => {});
+      return { ok: true, message: '已刷新店铺数据' };
+    case 'returns-ack':
+      await ackReturns();
+      return { ok: true, message: '售后已全部标记已读' };
+    case 'report-now':
+      return await sendReportNow();
+    case 'notify-test': {
+      const r = await sendNotify(`NOMO 中台测试消息 ${new Date().toLocaleString('zh-CN', { hour12: false })}`);
+      return r;
+    }
+    case 'ratings-test-card':
+      return await sendTestReviewCard();
+    case 'check-update':
+      return await checkUpdate('manual');
+    case 'set-config': {
+      const patch = {};
+      if (payload.erpFeatures && typeof payload.erpFeatures === 'object') {
+        const cur = (await chrome.storage.local.get('erpFeatures')).erpFeatures || {};
+        const next = Object.assign({}, cur);
+        for (const k of ['annotate', 'applyAll', 'moveBtn', 'idSearch']) {
+          if (payload.erpFeatures[k] != null) next[k] = !!payload.erpFeatures[k];
+        }
+        patch.erpFeatures = next;
+      }
+      if (typeof payload.sampleQuickData === 'boolean') patch.sampleQuickData = payload.sampleQuickData;
+      if (typeof payload.reportCron === 'string' && isValidCron(payload.reportCron)) {
+        patch.reportCron = payload.reportCron;
+      }
+      if (payload.updateConfig && typeof payload.updateConfig === 'object') {
+        const cur = (await chrome.storage.local.get('updateConfig')).updateConfig || {};
+        patch.updateConfig = Object.assign({}, cur, {
+          auto: payload.updateConfig.auto != null ? !!payload.updateConfig.auto : cur.auto !== false,
+          feishu: payload.updateConfig.feishu != null ? !!payload.updateConfig.feishu : cur.feishu !== false,
+        });
+      }
+      if (payload.notify && typeof payload.notify === 'object') {
+        const cur = (await chrome.storage.local.get('notify')).notify || {};
+        const next = Object.assign({ url: '', enabled: true }, cur);
+        if (payload.notify.url != null) next.url = String(payload.notify.url || '').trim();
+        if (payload.notify.enabled != null) next.enabled = !!payload.notify.enabled;
+        if (payload.notify.appId != null) next.appId = String(payload.notify.appId || '').trim();
+        if (payload.notify.appSecret != null) next.appSecret = String(payload.notify.appSecret || '').trim();
+        patch.notify = next;
+      }
+      if (!Object.keys(patch).length) return { ok: false, error: 'NO_CONFIG_PATCH' };
+      await chrome.storage.local.set(patch);
+      await pushSettingsNow().catch(() => {});
+      return { ok: true, updated: Object.keys(patch) };
+    }
+    case 'open-url': {
+      const target = String(payload.url || '');
+      if (!isAllowedHubUrl(target)) return { ok: false, error: 'URL_NOT_ALLOWED' };
+      await chrome.tabs.create({ url: target });
+      return { ok: true, url: target };
+    }
+    default:
+      return { ok: false, error: 'UNKNOWN_COMMAND' };
+  }
+}
+
+async function handleHubCommands() {
+  await flushHub().catch(() => {});
+  const p = await getShopProfile().catch(() => null);
+  if (!p || !p.sellerId) return;
+  const cmds = await pollHubCommands(`tt:${p.sellerId}`);
+  for (const cmd of cmds) {
+    try {
+      const r = await executeHubCommand(cmd);
+      await reportHubCommand(cmd.id, !r || r.ok !== false, r || { ok: true });
+    } catch (e) {
+      await reportHubCommand(cmd.id, false, null, String((e && e.message) || e));
+    }
+  }
+  if (cmds.length) pushDashboardNow().catch(() => {});
+}
+
+try {
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== 'local') return;
+    if (!Object.keys(changes).some((k) => SETTINGS_STORAGE_KEYS.includes(k))) return;
+    scheduleSettingsPush();
+  });
+} catch (e) {
+  /* ignore */
 }
 
 /* ---------------- 版本更新 ---------------- */
@@ -617,6 +812,8 @@ function ensureAlarms() {
   chrome.alarms.create(RETURNS_ALARM, { periodInMinutes: 3, delayInMinutes: 0.6 });
   chrome.alarms.create(RATINGS_ALARM, { periodInMinutes: 5, delayInMinutes: 0.8 });
   chrome.alarms.create(UPDATE_ALARM, { periodInMinutes: 360, delayInMinutes: 1.5 });
+  chrome.alarms.create(HUB_ALARM, { periodInMinutes: 1, delayInMinutes: 0.3 });
+  chrome.alarms.create(HUB_SNAPSHOT_ALARM, { periodInMinutes: 10, delayInMinutes: 1.2 });
 }
 
 // 插件更新/重载后，已打开的妙手页面不会自动注入内容脚本 → 面单标注、按钮都失效
@@ -683,20 +880,26 @@ async function injectErpHooks() {
 chrome.runtime.onInstalled.addListener(() => {
   ensureAlarms();
   injectErpHooks();
-  getShopProfile().then(() => {
+  getShopProfile().then((p) => {
+    if (p && p.sellerId) pushShopRegister(p);
     pollChat();
     pollReturns();
     pollRatings();
+    pushDashboardNow();
+    pushSettingsNow();
   });
   setTimeout(() => checkUpdate('auto'), 5000);
 });
 chrome.runtime.onStartup.addListener(() => {
   ensureAlarms();
   injectErpHooks();
-  getShopProfile().then(() => {
+  getShopProfile().then((p) => {
+    if (p && p.sellerId) pushShopRegister(p);
     pollChat();
     pollReturns();
     pollRatings();
+    pushDashboardNow();
+    pushSettingsNow();
   });
   setTimeout(() => checkUpdate('auto'), 5000);
 });
@@ -704,6 +907,16 @@ chrome.runtime.onStartup.addListener(() => {
 // 后台每次被唤醒时也检查一遍（插件被手动重载时 onInstalled 不一定触发）
 injectErpHooks();
 setTimeout(() => checkUpdate('auto'), 12000);
+// 顺手把店铺注册到本地中台；中台没开会留在 outbox 里等下次补发
+getShopProfile()
+  .then((p) => {
+    if (p && p.sellerId) {
+      pushShopRegister(p);
+      pushSettingsNow();
+    }
+  })
+  .catch(() => {});
+setTimeout(() => handleHubCommands(), 2500);
 
 chrome.alarms.onAlarm.addListener((a) => {
   if (a.name === CHAT_ALARM) pollChat();
@@ -711,6 +924,8 @@ chrome.alarms.onAlarm.addListener((a) => {
   if (a.name === RETURNS_ALARM) pollReturns();
   if (a.name === RATINGS_ALARM) pollRatings();
   if (a.name === UPDATE_ALARM) checkUpdate('auto');
+  if (a.name === HUB_ALARM) handleHubCommands();
+  if (a.name === HUB_SNAPSHOT_ALARM) pushDashboardNow();
 });
 
 // 点击浏览器通知 → 打开发行版页面
@@ -793,6 +1008,20 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 
   if (msg.type === 'chat-poll') {
     pollChat().then(() => sendResponse({ ok: true }));
+    return true;
+  }
+
+  if (msg.type === 'hub-status') {
+    getHubStatus()
+      .then((r) => sendResponse({ ok: true, ...r }))
+      .catch((e) => sendResponse({ ok: false, error: String((e && e.message) || e) }));
+    return true;
+  }
+
+  if (msg.type === 'hub-flush') {
+    flushHub()
+      .then((r) => sendResponse(r))
+      .catch((e) => sendResponse({ ok: false, error: String((e && e.message) || e) }));
     return true;
   }
 

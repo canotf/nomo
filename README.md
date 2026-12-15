@@ -312,6 +312,27 @@ cd nomo
 - [ ] 可选：登录妙手 ERP（订单数、面单标注、批量按钮）
 - [ ] 可选：打开一次广告后台（用于记录广告账号；仅代理商余额需要）
 - [ ] 可选：在设置页调整日报 Cron、面单标注 / 批量按钮开关
+- [ ] 可选：启动本地中台（见下节）聚合多浏览器店铺数据
+
+---
+
+## 本地中台（多店铺聚合）
+
+`hub/` 是 NOMO 的本地数据中台（Electron + 内置 HTTP/SQLite 服务 + Ant Design Pro 管理后台），用来聚合本机所有 Chrome Profile / 浏览器里插件上报的店铺数据。
+
+```powershell
+cd hub
+npm install
+cd web && npm install && cd ..
+npm run build:web
+npm start
+```
+
+启动后默认浏览器打开 `http://127.0.0.1:17890/`。扩展会在后台把聊天未读、售后、评价、广告、余额、妙手订单、秒杀、店铺任务、经营订单快照与插件配置（不含密钥明文）自动上报到中台；中台页面上的刷新、标记已读、发送日报、修改配置、打开平台页面等操作会通过指令队列下发回对应店铺浏览器。
+
+中台页面包括：运营总览、经营分析、店铺管理、店铺详情、客户消息、售后工单、评价管理、广告投放、妙手 ERP、店铺任务、秒杀活动、飞书与日报、插件设置与事件流。顶部全局店铺选择器可切换「全部店铺 / 单店铺」，所有业务页自动按范围过滤；多币种经营数据分开呈现。
+
+> 中台只监听 `127.0.0.1`，数据保存在 `%APPDATA%\NOMO Hub\hub.db`；不启动中台时扩展照常工作，事件先留在本地 outbox 排队，待中台启动后自动补发。详见 [`hub/README.md`](hub/README.md)。
 
 ---
 
@@ -402,6 +423,10 @@ nomo/
 │  ├─ content-product.js          # 商品页图库覆盖层
 │  ├─ content-relay.js            # 售后同源转发
 │  └─ lib/                        # shop / report / dashboard / ratings / missions / annotate / cron / update
+├─ hub/                           # 本地数据中台（Electron + SQLite + Ant Design Pro 后台）
+│  ├─ main.js / server.js         # 托盘外壳 / 本地 HTTP API 与静态托管
+│  ├─ web/                        # @umijs/max + antd + ProComponents 管理后台源码与 dist
+│  └─ assets/                     # 托盘、启动画面、Logo
 ├─ docs/                          # 单页官网、展示图、隐私政策、update.json、发行说明与 mock 源文件
 ├─ tools/release.js               # 打包 dist/*.zip + 生成 docs/update.json
 ├─ dist/                          # 扩展发行包（客户端下载）
@@ -451,10 +476,10 @@ nomo/
 
 - **无服务端**：没有自建 API、没有数据库、没有遥测；所有请求从当前浏览器发出。
 - **Cookie 不上传**：扩展只在本机使用登录态，不把 Cookie 发送到任何第三方。
-- **本地存储**：配置、快照、已读状态写入 `chrome.storage.local`。
+- **本地存储**：配置、快照、已读状态写入 `chrome.storage.local`；可选本地中台只把聚合数据写入本机 `%APPDATA%\NOMO Hub\hub.db`，仅监听 `127.0.0.1`，飞书 Webhook / App Secret 明文不会同步到中台。
 - **更新检查**：只请求 Gitee 上公开的 `docs/update.json`，不上传任何本地数据。
 - **飞书只收到消息内容**：客户消息、售后数量、评价卡片、日报由你配置的机器人接收。
-- **权限最小化**：`storage` / `alarms` / `tabs` / `sidePanel` / `scripting` / `cookies` / `notifications`，host 权限仅覆盖 TikTok、妙手、飞书、Gitee 更新清单与图片 CDN。
+- **权限最小化**：`storage` / `alarms` / `tabs` / `sidePanel` / `scripting` / `cookies` / `notifications`，host 权限仅覆盖 TikTok、妙手、飞书、Gitee 更新清单、图片 CDN 与本机中台 `127.0.0.1:17890`。
 
 > **发布前请自查**：不要提交 `erp_cookies.json`、`*.db`、账号密码、飞书 Webhook、邮箱授权码等敏感信息；如果脚本里需要凭证，请改用环境变量或本地未跟踪文件。
 
