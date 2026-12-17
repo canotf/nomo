@@ -1,0 +1,70 @@
+{
+  "name": "nomo-hub",
+  "productName": "NOMO Hub",
+  "version": "0.4.0",
+  "private": true,
+  "description": "NOMO 本地数据中台（Electron 外壳 + 本地 HTTP/SQLite 服务 + Ant Design Pro 管理后台）",
+  "author": "NOMO",
+  "license": "UNLICENSED",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dev:web": "npm --prefix web run dev",
+    "build:web": "npm --prefix web run build",
+    "dist": "npm run build:web && electron-builder --win nsis",
+    "dist:portable": "npm run build:web && electron-builder --win portable"
+  },
+  "devDependencies": {
+    "electron": "^45.0.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "com.nomo.hub",
+    "productName": "NOMO Hub",
+    "copyright": "NOMO",
+    "asar": true,
+    "directories": {
+      "output": "dist",
+      "buildResources": "assets"
+    },
+    "files": [
+      "main.js",
+      "server.js",
+      "gmvmax.js",
+      "splash.html",
+      "assets/**",
+      "web/dist/**",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/icon.png"
+    },
+    "nsis": {
+      "artifactName": "NomoHub-${version}-setup.${ext}",
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": true,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "NOMO 中台",
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false
+    },
+    "portable": {
+      "artifactName": "NomoHub-${version}-portable.${ext}",
+      "splashImage": "assets/splash.bmp",
+      "requestExecutionLevel": "user",
+      "unpackDirName": false,
+      "useZip": true
+    }
+  }
+}

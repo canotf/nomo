@@ -24,12 +24,70 @@ async function applyTheme(t) {
   document.documentElement.dataset.theme = t === 'light' ? 'light' : 'dark';
 }
 
+const DEFAULT_HUB_URL = 'http://127.0.0.1:17890';
+function normalizeHubUrl(raw) {
+  let s = String(raw || '').trim();
+  if (!s) return '';
+  if (!/^https?:\/\//i.test(s)) s = 'http://' + s;
+  try {
+    const u = new URL(s);
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return '';
+    return `${u.protocol}//${u.host}${u.pathname.replace(/\/+$/, '')}`;
+  } catch (e) {
+    return '';
+  }
+}
+
+async function saveHubUrl(url, quiet) {
+  const cur = (await chrome.storage.local.get('hubConfig')).hubConfig || {};
+  const next = Object.assign({ token: '', enabled: true }, cur, { url: url || DEFAULT_HUB_URL, enabled: true });
+  await chrome.storage.local.set({ hubConfig: next });
+  $('hub-url').value = next.url;
+  if (!quiet) {
+    $('hub-hint').innerHTML = `已保存：<span class="ok">${next.url}</span> · 插件将向该地址上报数据`;
+  }
+  send({ type: 'hub-flush' });
+}
+
 async function init() {
   const st = await chrome.storage.local.get([
     'notify', 'reportCron', 'theme', 'erpFeatures',
     'shopProfile', 'shopDiag', 'adsProfile', 'sampleQuickData',
     'updateConfig', 'updateInfo', 'updateCheckedAt', 'updateError',
+    'hubConfig',
   ]);
+  const hubUrl = normalizeHubUrl(st.hubConfig && st.hubConfig.url) || DEFAULT_HUB_URL;
+  $('hub-url').value = hubUrl;
+  $('hub-hint').innerHTML = `当前中台地址：<span class="ok">${hubUrl}</span> · 插件会把店铺数据上报到此地址`;
+  $('hub-save').addEventListener('click', async () => {
+    const url = normalizeHubUrl($('hub-url').value);
+    if (!url) {
+      $('hub-hint').innerHTML = '<span class="bad">地址格式无效，请输入 http:// 或 https:// 开头的地址</span>';
+      return;
+    }
+    await saveHubUrl(url);
+  });
+  $('hub-test').addEventListener('click', async () => {
+    const url = normalizeHubUrl($('hub-url').value);
+    if (!url) {
+      $('hub-hint').innerHTML = '<span class="bad">地址格式无效</span>';
+      return;
+    }
+    const btn = $('hub-test');
+    btn.disabled = true;
+    btn.textContent = '连接中…';
+    const r = await send({ type: 'hub-test', url });
+    btn.disabled = false;
+    btn.textContent = '测试连接';
+    if (r && r.ok) {
+      $('hub-hint').innerHTML = `<span class="ok">连接成功：${url} · 中台 v${r.version || '—'} · ${r.shops ?? 0} 家店铺</span>`;
+    } else {
+      $('hub-hint').innerHTML = `<span class="bad">连接失败：${(r && r.error) || '无响应'}</span>`;
+    }
+  });
+  $('hub-reset').addEventListener('click', async () => {
+    await saveHubUrl(DEFAULT_HUB_URL);
+  });
   const notify = st.notify || {};
   $('notify-url').value = notify.url || '';
   $('notify-app-id').value = notify.appId || '';

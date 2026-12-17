@@ -1,0 +1,84 @@
+::-webkit-scrollbar {
+  width: 2px;
+  height: 2px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #c4b5fd;
+  border-radius: 2px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #a78bfa;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #c4b5fd transparent;
+}
+
+/* PageContainer 已移除标题/副标题，操作按钮统一靠左 */
+.ant-page-header-heading {
+  justify-content: flex-start !important;
+}
+
+.ant-page-header-heading-left {
+  display: none !important;
+}
+
+/* 店铺 Tab 条：横向可滚，但不显示滚动条（窄窗口下两三个店也会冒出一根条） */
+.gmv-tabstrip {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.gmv-tabstrip::-webkit-scrollbar {
+  display: none;
+}
+
+/* 骨架屏：加载时占位用，紫色微光，比转圈更接近最终排版 */
+.nomo-skel {
+  background: linear-gradient(90deg, #f2effa 25%, #e7e1f6 37%, #f2effa 63%);
+  background-size: 400% 100%;
+  animation: nomo-skel-shimmer 1.4s ease infinite;
+  border-radius: 4px;
+}
+
+@keyframes nomo-skel-shimmer {
+  0% {
+    background-position: 100% 50%;
+  }
+
+  100% {
+    background-position: 0 50%;
+  }
+}
+
+/* 刷新遮罩：只覆盖对应图表/表格，半透明并做极轻模糊，保留原数据可见 */
+.nomo-loading-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.28);
+  backdrop-filter: blur(1px);
+  border-radius: inherit;
+}
+
+.nomo-loading-pill {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 22px;
+  border-radius: 12px;
+  border: 1px solid #ece9f6;
+  background: rgba(255, 255, 255, 0.86);
+  box-shadow: 0 8px 22px rgba(124, 58, 237, 0.1);
+}

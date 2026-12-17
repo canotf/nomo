@@ -103,6 +103,20 @@
     </section>
 
     <section>
+      <h2>本地中台路由</h2>
+      <label class="field">
+        <span>中台地址（默认 http://127.0.0.1:17890；同一局域网其他电脑可填 http://中台IP:17890）</span>
+        <input id="hub-url" type="text" placeholder="http://127.0.0.1:17890" />
+      </label>
+      <div class="inline">
+        <button id="hub-save">保存并生效</button>
+        <button id="hub-test">测试连接</button>
+        <button id="hub-reset">恢复默认</button>
+      </div>
+      <div class="hint" id="hub-hint">插件会把店铺数据上报到此地址；中台未启动时先保存在本地队列，启动后自动补发。</div>
+    </section>
+
+    <section>
       <h2>飞书通知</h2>
       <label class="field">
         <span>机器人 Webhook 地址（每个浏览器单独配置）</span>
@@ -239,7 +253,6 @@
         <li>日报：按 Cron 表达式推送（广告花费/订单/收入/ROI + 余额 + 妙手订单数）</li>
         <li>面单标注：妙手打印面单时自动给多件订单加标记</li>
         <li>妙手订单页新增「全部申请运单号」按钮</li>
-        <li>广告后台「简洁模式」：只保留 GMV Max 和账单</li>
       </ul>
       <div class="hint" id="version"></div>
     </section>

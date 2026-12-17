@@ -8,13 +8,54 @@ const SELLER_ADS_INFO = 'https://seller.tiktokshopglobalselling.com/oec_ads/shop
 // 旧店铺的广告账号兜底配置（公开版留空）。如需兜底，按 sellerId 填 { adsAccountId, bcId, gmvMode }
 const LEGACY_ADS = {};
 
-function pickSeller(s) {
+const PROFILE_VERSION = 2;
+
+function pickLogo(seller) {
+  const list = (seller && seller.logo && seller.logo.url_list) || [];
+  const hit = list.find((u) => typeof u === 'string' && /^https?:\/\//i.test(u));
+  return hit ? String(hit) : '';
+}
+
+function pickSeller(data) {
+  const s = data && data.seller ? data.seller : data;
   if (!s) return null;
+  const tz = s.timezone && typeof s.timezone === 'object' ? s.timezone.name : s.timezone;
+  const gs = (data && data.global_seller) || {};
+  const sellerMap = Array.isArray(gs.seller_map)
+    ? gs.seller_map.map((x) => ({
+        seller_id: String(x.seller_id || ''),
+        region: String(x.region || ''),
+        region_name: String(x.region_name || ''),
+        is_new: !!x.is_new,
+        shop_status: String(x.shop_status == null ? '' : x.shop_status),
+      }))
+    : [];
+  const cur = sellerMap.find((x) => x.seller_id === String(s.seller_id || '')) || sellerMap[0] || {};
   return {
     sellerId: String(s.seller_id || ''),
     shopName: String(s.shop_name || '').trim(),
-    region: String(s.region_code || ''),
+    globalShopName: String(s.global_shop_name || '').trim(),
+    // shop_region 是店铺所在市场（TH），region_code 是卖家主体所在地（CN）——别用后者当店铺区域
+    region: String(s.shop_region || s.region_code || ''),
+    sellerRegion: String(s.region_code || ''),
+    regionName: String(cur.region_name || ''),
+    timezone: String(tz || ''),
     shopCode: String(s.shop_code || ''),
+    avatar: pickLogo(s),
+    accountId: String((data && data.account_id) || ''),
+    sellerType: s.seller_type == null ? '' : String(s.seller_type),
+    businessType: s.business_type == null ? '' : String(s.business_type),
+    status: s.status == null ? '' : String(s.status),
+    shopStatus: s.shop_status == null ? '' : String(s.shop_status),
+    sellerCondition: s.seller_condition == null ? '' : String(s.seller_condition),
+    verifiedDocuments: data && data.verified_documents != null ? String(data.verified_documents) : '',
+    isSubAccount: !!(data && data.is_sub_account),
+    phoneVerified: !!(data && data.phone_verified),
+    emailVerified: !!(data && data.email_verified),
+    conflict: !!(data && data.conflict),
+    testFlag: s.test_flag == null ? '' : String(s.test_flag),
+    globalSellerId: String(gs.global_seller_id || ''),
+    sellerMap,
   };
 }
 
@@ -34,7 +75,7 @@ async function cookieSellerId() {
 async function infoViaBackground() {
   const r = await fetch(SELLER_INFO_API, { credentials: 'include', headers: { accept: 'application/json' } });
   const j = await r.json();
-  const s = pickSeller(j && j.code === 0 && j.data && j.data.seller);
+  const s = pickSeller(j && j.code === 0 && j.data);
   if (!s || !s.shopName) throw new Error('CODE_' + ((j && j.code) || 'ERR'));
   return s;
 }
@@ -53,22 +94,14 @@ async function infoViaTab() {
       try {
         const r = await fetch(api, { credentials: 'include', headers: { accept: 'application/json' } });
         const j = await r.json();
-        const s = j && j.code === 0 && j.data && j.data.seller;
-        return s
-          ? {
-              sellerId: String(s.seller_id || ''),
-              shopName: String(s.shop_name || '').trim(),
-              region: String(s.region_code || ''),
-              shopCode: String(s.shop_code || ''),
-            }
-          : null;
+        return j && j.code === 0 ? j.data : null;
       } catch (e) {
         return null;
       }
     },
     args: [SELLER_INFO_API],
   });
-  const s = res && res.result;
+  const s = pickSeller(res && res.result);
   if (!s || !s.shopName) throw new Error('NO_INFO_IN_TAB');
   return s;
 }
@@ -102,6 +135,7 @@ async function sellerAdsInfo(sellerId) {
     return {
       adsAccountId: String(primary),
       bcId: String((d.bind_bc_info && d.bind_bc_info.id) || ''),
+      timeZone: String((d.bind_bc_info && d.bind_bc_info.time_zone) || ''),
       managed: !!d.primary_managed,
       adsSource: 'seller-ads',
     };
@@ -182,7 +216,7 @@ export async function detectProfileDetailed() {
   if (!base || !base.sellerId) return { profile: null, attempts };
 
   const ads = await adsInfoFor(base.sellerId);
-  return { profile: { ...base, ...ads, at: Date.now() }, attempts };
+  return { profile: { ...base, ...ads, profileVersion: PROFILE_VERSION, at: Date.now() }, attempts };
 }
 
 export async function detectProfile() {
@@ -202,8 +236,8 @@ export async function getShopProfile(maxAgeMs = 30 * 60 * 1000) {
   const st = await chrome.storage.local.get(['shopProfile', 'adsProfile']);
   const p = st.shopProfile;
   const a = st.adsProfile || {};
-  // 缓存还没过期，且广告账号没变化 → 直接用
-  const freshEnough = p && p.sellerId && Date.now() - Number(p.at || 0) < maxAgeMs;
+  // 缓存还没过期、资料版本匹配，且广告账号没变化 → 直接用
+  const freshEnough = p && p.sellerId && p.profileVersion === PROFILE_VERSION && Date.now() - Number(p.at || 0) < maxAgeMs;
   const adsOutdated = a.advId && (!p || p.adsAccountId !== a.advId || p.adsSource !== 'ads-page');
   if (freshEnough && !adsOutdated) return p;
 

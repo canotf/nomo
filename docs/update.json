@@ -1,11 +1,11 @@
 {
-  "version": "0.17.0",
-  "releasedAt": "2026-12-14T13:43:43.451Z",
-  "notes": "新增：运营指挥屏（数据大屏）——独立大屏页面，1600×900 舞台等比适配 MacBook 小屏到 4K，支持全屏、手动刷新与 60 秒自动刷新 · 新增：大屏 8 项 KPI、今日 GMV / 订单小时趋势（悬浮显示各小时 GMV / 订单 / 客单价）、广告效率、订单状态、取消订单近 7 天柱状图与累计总数/取消率/主因、今日热卖、待处理与底部信号滚动 · 新增：大屏订单数据优先读取 TikTok 卖家后台（今日/昨日 GMV、订单、小时趋势、Top 商品、状态总数、已取消订单），读取失败自动回退妙手 ERP · 新增：弹窗与侧边栏顶部增加大屏入口",
-  "url": "https://gitee.com/gdpyy/nomo/releases/tag/v0.17.0",
-  "download": "https://gitee.com/gdpyy/nomo/raw/main/dist/nomo-extension-v0.17.0.zip",
-  "sha256": "91d086ce74e7fd7ff7c36f725f9cedb6fbb1564690449f6626eb9fb5a91d94e6",
-  "size": 737019,
+  "version": "0.18.0",
+  "releasedAt": "2026-12-17T07:00:03.557Z",
+  "notes": "新增：本地数据中台（NOMO Hub）——Electron 桌面�?+ Web 多店铺管理后台，支持店铺数据聚合、SSE 实时刷新和指令队�? · 新增：中�?GMV Max 广告页——概览指�?趋势图、广告计�?商品/创意素材列表、店铺与状态筛选、计划数据分析抽屉和商品数据分析弹窗 · 新增：中台直接拉�?GMV Max 数据（插件同�?Cookie 仅存内存），支持素材封面/视频地址解析、播放率、探索状态和创意作品统计 · 新增：「已连接店铺」卡片页与真实店铺头像，同步展示 shop_code / seller_id / account_id / a",
+  "url": "https://gitee.com/gdpyy/nomo/releases/tag/v0.18.0",
+  "download": "https://gitee.com/gdpyy/nomo/raw/main/dist/nomo-extension-v0.18.0.zip",
+  "sha256": "a8eb8e02b0d83017e7d588a764744296c1d0bbf6e8175297c68cbe10ce5b043b",
+  "size": 753448,
   "minChrome": "110",
-  "releaseNotes": "https://gitee.com/gdpyy/nomo/blob/main/docs/releases/v0.17.0.md"
+  "releaseNotes": "https://gitee.com/gdpyy/nomo/blob/main/docs/releases/v0.18.0.md"
 }

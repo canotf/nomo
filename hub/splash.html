@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>NOMO 中台</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; width: 100%; height: 100%; background: transparent; overflow: hidden; }
+  body {
+    font: 13px/1.5 "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    display: grid;
+    place-items: center;
+    -webkit-app-region: drag;
+    user-select: none;
+  }
+  .card {
+    width: 340px;
+    padding: 26px 26px 22px;
+    border-radius: 20px;
+    background: linear-gradient(155deg, #2a1d4d 0%, #1b1533 55%, #141021 100%);
+    border: 1px solid rgba(255, 255, 255, .09);
+    box-shadow: 0 24px 60px rgba(20, 12, 45, .55), inset 0 1px 0 rgba(255, 255, 255, .06);
+    color: #fff;
+    animation: pop .28s cubic-bezier(.2, .8, .3, 1) both;
+  }
+  @keyframes pop {
+    from { opacity: 0; transform: translateY(6px) scale(.97); }
+    to   { opacity: 1; transform: translateY(0) scale(1); }
+  }
+  .top { display: flex; align-items: center; gap: 12px; }
+  .logo {
+    width: 42px; height: 42px; border-radius: 12px; flex: 0 0 auto; display: block;
+    box-shadow: 0 8px 20px rgba(124, 58, 237, .45);
+  }
+  .title { font-size: 15px; font-weight: 700; letter-spacing: .3px; }
+  .subtitle { font-size: 12px; color: #b7aede; margin-top: 2px; }
+  .progress {
+    margin-top: 24px; height: 4px; border-radius: 999px; overflow: hidden;
+    background: rgba(255, 255, 255, .1);
+  }
+  .bar {
+    height: 100%; width: 40%; border-radius: inherit;
+    background: linear-gradient(90deg, #7c3aed, #c4b5fd, #7c3aed);
+    background-size: 200% 100%;
+    animation: slide 1.15s ease-in-out infinite, shimmer 2s linear infinite;
+  }
+  @keyframes slide {
+    0%   { transform: translateX(-110%); }
+    55%  { transform: translateX(155%); }
+    100% { transform: translateX(155%); }
+  }
+  @keyframes shimmer {
+    from { background-position: 0% 0; }
+    to   { background-position: 200% 0; }
+  }
+  .status {
+    margin-top: 14px; display: flex; align-items: center; gap: 8px;
+    font-size: 12px; color: #cfc7ee;
+  }
+  .spinner {
+    width: 12px; height: 12px; border-radius: 50%;
+    border: 2px solid rgba(196, 181, 253, .3);
+    border-top-color: #c4b5fd;
+    animation: spin .7s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .hint { margin-top: 8px; font-size: 12px; color: #8d84b5; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <div class="top">
+      <img class="logo" src="assets/logo.png" alt="NOMO" />
+      <div>
+        <div class="title">NOMO 本地中台</div>
+        <div class="subtitle">聚合所有浏览器 Profile 的店铺数据</div>
+      </div>
+    </div>
+
+    <div class="progress"><div class="bar"></div></div>
+
+    <div class="status">
+      <span class="spinner"></span>
+      <span>正在启动本地服务…</span>
+    </div>
+    <div class="hint">启动完成后会自动打开浏览器，稍等几秒</div>
+  </div>
+</body>
+</html>

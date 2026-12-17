@@ -36,3 +36,5 @@ extension.zip
 # 自动化 Chrome Profile（含登录态）
 .cache/
 profiles/
+
+hub/web/dist
