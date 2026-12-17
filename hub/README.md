@@ -1,4 +1,4 @@
-﻿# NOMO Hub · 本地数据中台
+# NOMO Hub · 本地数据中台
 
 把本地 HTTP / SQLite 服务装进 Electron 外壳，并内置 **Ant Design Pro** 管理后台，用来聚合本机所有 Chrome Profile / 浏览器店铺的 NOMO 插件数据。
 
@@ -47,7 +47,7 @@ npm run dev:web
 ```
 
 浏览器访问 `http://127.0.0.1:17890/`（或 Umi 输出的本地地址）。
-启动后会看到启动动画，随后默认浏览器打开中台；托盘图标在右下角，Win11 默认可能折叠在「^」里。
+启动后会看到启动动画，随后打开独立的 Electron 桌面窗口；关闭窗口会隐藏到系统托盘继续运行，托盘图标在右下角（Win11 默认可能折叠在「^」里），托盘菜单也保留「在浏览器中打开」。
 
 ## 打包
 
@@ -60,8 +60,8 @@ npm run dist:portable    # 构建 web + 单文件便携版
 `dist` / `dist:portable` 会自动先执行 `npm run build:web`，把 `web/dist` 打进 asar。
 产物在 `hub/dist/`：
 
-- `NomoHub-0.3.0-setup.exe`（NSIS，装到 `%LOCALAPPDATA%\Programs`，无需管理员权限）
-- `NomoHub-0.3.0-portable.exe`（免安装单文件绿色版）
+- `NomoHub-0.4.0-setup.exe`（NSIS 安装向导，安装时可选择安装目录；数据保存在 `<安装目录>\data`，不再默认写到 C 盘 `%APPDATA%`）
+- `NomoHub-0.4.0-portable.exe`（免安装单文件绿色版，数据保存在便携 exe 同目录的 `data` 下）
 
 ### 便携版细节
 
@@ -100,7 +100,7 @@ npm run dist:portable    # 构建 web + 单文件便携版
 | `report-now` | 立即发送一次飞书日报 |
 | `notify-test` / `ratings-test-card` | 飞书文本测试 / 评价卡片测试 |
 | `check-update` | 立即检查 NOMO 扩展新版本 |
-| `set-config` | 修改妙手增强开关、样品页快显、日报 Cron、更新选项、飞书配置 |
+| `set-config` | 修改妙手增强开关、样品页快显、日报 Cron、更新选项、飞书配置、中台路由地址（`hubConfig`） |
 | `open-url` | 在该店铺对应的浏览器 Profile 中打开指定平台页面（限制允许域名） |
 
 ## 多店铺管理规划
@@ -111,6 +111,8 @@ npm run dist:portable    # 构建 web + 单文件便携版
 - **单店深入**：店铺详情页聚合档案、广告、ERP、经营快照、任务秒杀、消息/售后/评价、配置与指令历史、事件流。
 - **配置与操作闭环**：配置只同步非敏感摘要，修改通过指令队列回下发；飞书 Webhook / App Secret 不进入中台数据库。
 - **数据准确性**：多币种经营分析提供币种选择；广告默认按 USD；金额展示不带入混合币种求和。
+- **局域网互联**：中台默认监听 `0.0.0.0:17890`，`/api/health` 返回当前可用的局域网地址；在「插件设置 → 中台路由配置」或扩展设置页「本地中台路由」中可修改插件上报地址（默认 `http://127.0.0.1:17890`，同网段其他电脑可填 `http://中台IP:17890`）。
+- **刷新节流**：插件上报数据通过 SSE `/api/stream` 通知前台；同一分钟内的多次上报合并为一次刷新（最多每分钟刷新一次），指令和提醒已读等主动操作仍立即刷新。
 
 ## 中台 API
 
@@ -132,8 +134,11 @@ npm run dist:portable    # 构建 web + 单文件便携版
 
 ## 数据与日志
 
-- 数据库：`%APPDATA%\NOMO Hub\hub.db`（WAL 模式；自动迁移新增字段/指令表）
-- 日志：`%APPDATA%\NOMO Hub\logs\hub.log`（超过 2MB 轮转为 `.1`）
+- 安装版数据目录：`<安装目录>\data`（数据库 `data\hub.db`，WAL 模式；自动迁移新增字段/指令表）
+- 便携版数据目录：`<便携 exe 所在目录>\data`
+- 开发模式数据目录：`hub\data`；也可用环境变量 `NOMO_HUB_DATA_DIR` 指定
+- 日志：`<数据目录>\logs\hub.log`（超过 2MB 轮转为 `.1`）
+- 旧版 `%APPDATA%\NOMO Hub` 中有数据库且新目录还没有时，首次启动会自动复制一份到新目录（旧目录保留）
 - 托盘菜单「打开数据目录 / 打开日志」可直接定位
 
 ## 常见问题

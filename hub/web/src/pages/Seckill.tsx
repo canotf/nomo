@@ -112,8 +112,7 @@ export default function Seckill() {
 
   return (
     <PageContainer
-      title="秒杀活动"
-      subTitle="查看各店铺进行中的闪购活动与实时倒计时，24 小时内结束会重点标红"
+      title={false}
       extra={<Button icon={<ReloadOutlined />} onClick={refreshScope} disabled={!scopedShops.length}>刷新秒杀活动</Button>}
     >
       <Space direction="vertical" size={12} style={{ width: '100%' }}>

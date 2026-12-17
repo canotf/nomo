@@ -49,7 +49,9 @@ export default function Ads() {
         bucketMs: range === '24h' ? 30 * 60 * 1000 : 60 * 60 * 1000,
       }),
     [range, selectedShopKey],
-    30000
+    0,
+    true,
+    ['ingest']
   );
   const series = useMemo(() => {
     const s = trends.data?.series || {};
@@ -160,8 +162,7 @@ export default function Ads() {
 
   return (
     <PageContainer
-      title="广告投放"
-      subTitle="汇总各店铺 GMV Max 今日花费 / 订单 / 收入 / ROI 与广告余额"
+      title={false}
       extra={<Button icon={<ReloadOutlined />} onClick={refreshScope} disabled={!scopedShops.length}>刷新广告数据</Button>}
     >
       <Space direction="vertical" size={12} style={{ width: '100%' }}>
@@ -174,7 +175,7 @@ export default function Ads() {
 
         <ProCard
           bordered
-          title="花费与收入趋势"
+          title="店铺广告对比"
           extra={
             <Segmented
               size="small"

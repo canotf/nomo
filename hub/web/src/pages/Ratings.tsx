@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
-import { Avatar, Button, Flex, Image, Rate, Segmented, Space, Tag, Typography } from 'antd';
+import { Avatar, Button, Col, Flex, Image, Rate, Row, Segmented, Space, Typography } from 'antd';
 import { ExportOutlined, ReloadOutlined, SendOutlined, StarOutlined } from '@ant-design/icons';
-import { PageContainer, ProCard, ProList } from '@ant-design/pro-components';
+import { PageContainer, ProCard } from '@ant-design/pro-components';
 import { useHub } from '@/context';
 import { shopRatings, timeAgo } from '@/utils';
 import { EmptyBlock, KpiGrid, ShopCell, StatCard } from '@/components/common';
@@ -42,8 +42,7 @@ export default function Ratings() {
 
   return (
     <PageContainer
-      title="评价管理"
-      subTitle="聚合各店铺未回复评价，展示评分、内容、图片与商品信息"
+      title={false}
       extra={
         <Space>
           <Button icon={<ReloadOutlined />} onClick={refreshScope} disabled={!scopedShops.length}>刷新评价</Button>
@@ -71,10 +70,10 @@ export default function Ratings() {
         <ProCard
           bordered
           title="评价列表"
-          extra={<Text type="secondary" style={{ fontSize: 14 }}>每 5 分钟同步一次 · 最近 3 条带图片和订单金额</Text>}
+          extra={<Text type="secondary">插件推送数据时自动刷新</Text>}
           bodyStyle={{ paddingTop: 16 }}
         >
-          <Flex style={{ marginBottom: 12 }}>
+          <Flex style={{ marginBottom: 16 }}>
             <Segmented
               value={starFilter}
               onChange={(v) => setStarFilter(String(v))}
@@ -86,40 +85,34 @@ export default function Ratings() {
             />
           </Flex>
           {filtered.length ? (
-            <ProList<{ key: string; shop: any; item: any }>
-              rowKey="key"
-              dataSource={filtered}
-              pagination={false}
-              grid={{ gutter: 16, xs: 1, sm: 1, md: 2, lg: 2, xl: 3, xxl: 3 }}
-              showActions={false}
-              metas={{
-                title: {
-                  render: (_: any, r: any) => <ShopCell shop={r.shop} showId={false} />,
-                },
-                description: {
-                  render: (_: any, r: any) => {
-                    const item = r.item;
-                    const star = Math.max(1, Math.min(5, Number(item.star) || 0));
-                    const time = Number(item.reviewTime || 0);
-                    const ms = time > 1e12 ? time : time * 1000;
-                    return (
-                      <Space direction="vertical" size={8} style={{ width: '100%' }}>
-                        <Text type="secondary" style={{ fontSize: 14 }}>{ms ? timeAgo(ms) : '—'}</Text>
-                        <Space align="start">
+            <Row gutter={[12, 12]}>
+              {filtered.map(({ key, shop, item }) => {
+                const star = Math.max(1, Math.min(5, Number(item.star) || 0));
+                const time = Number(item.reviewTime || 0);
+                const ms = time > 1e12 ? time : time * 1000;
+                return (
+                  <Col key={key} xs={24} md={12} xl={8}>
+                    <ProCard bordered style={{ height: '100%' }} bodyStyle={{ padding: 14 }}>
+                      <Space direction="vertical" size={10} style={{ width: '100%' }}>
+                        <Flex justify="space-between" align="center">
+                          <ShopCell shop={shop} showId={false} />
+                          <Text type="secondary">{ms ? timeAgo(ms) : '—'}</Text>
+                        </Flex>
+                        <Flex gap={10} align="center">
                           {item.productImg ? (
-                            <Image src={item.productImg} width={52} height={52} fallback="" style={{ objectFit: 'cover', borderRadius: 8 }} />
+                            <Image src={item.productImg} width={56} height={56} fallback="" style={{ objectFit: 'cover', borderRadius: 8 }} />
                           ) : (
-                            <Avatar shape="square" size={52} style={{ background: '#f3edff', color: '#7c3aed' }} icon={<StarOutlined />} />
+                            <Avatar shape="square" size={56} style={{ background: '#f3edff', color: '#7c3aed' }} icon={<StarOutlined />} />
                           )}
-                          <Space direction="vertical" size={2}>
-                            <Text strong>{item.product || '未知商品'}</Text>
-                            <Text type="secondary" style={{ fontSize: 14 }}>{item.sku || '—'}</Text>
+                          <Space direction="vertical" size={2} style={{ minWidth: 0, flex: 1 }}>
+                            <Text strong ellipsis>{item.product || '未知商品'}</Text>
+                            <Text type="secondary" ellipsis>{item.sku || '—'}</Text>
                             <Space size={6}>
                               <Rate disabled value={star} style={{ fontSize: 14 }} />
-                              {item.user ? <Text type="secondary" style={{ fontSize: 14 }}>用户：{item.user}</Text> : null}
+                              {item.user ? <Text type="secondary">用户：{item.user}</Text> : null}
                             </Space>
                           </Space>
-                        </Space>
+                        </Flex>
                         <ProCard bordered bodyStyle={{ padding: '8px 10px', background: '#fafafa' }}>
                           <Text>{item.text || '（无文字评价）'}</Text>
                         </ProCard>
@@ -127,21 +120,21 @@ export default function Ratings() {
                           <Image.PreviewGroup>
                             <Space size={6} wrap>
                               {item.images.slice(0, 3).map((img: string, i: number) => (
-                                <Image key={i} src={img} width={62} height={62} style={{ objectFit: 'cover', borderRadius: 8 }} fallback="" />
+                                <Image key={i} src={img} width={64} height={64} style={{ objectFit: 'cover', borderRadius: 8 }} fallback="" />
                               ))}
                             </Space>
                           </Image.PreviewGroup>
                         ) : null}
-                        <Flex justify="space-between">
-                          <Text type="secondary" style={{ fontSize: 14 }}>{item.orderId ? `订单 ${item.orderId}` : ''}</Text>
+                        <Flex justify="space-between" align="center">
+                          <Text type="secondary" copyable={!!item.orderId}>{item.orderId ? `订单 ${item.orderId}` : ''}</Text>
                           <Text strong>{item.orderTotal || ''}</Text>
                         </Flex>
                       </Space>
-                    );
-                  },
-                },
-              }}
-            />
+                    </ProCard>
+                  </Col>
+                );
+              })}
+            </Row>
           ) : (
             <EmptyBlock
               title={allItems.length ? '当前筛选下没有评价' : '暂无待回复评价'}

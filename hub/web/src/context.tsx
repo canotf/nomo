@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { message } from 'antd';
-import { fetchHealth, fetchOverview, fetchShops, sendCommand } from '@/services/api';
+import { fetchHubState, sendCommand } from '@/services/api';
+import { subscribeHubEvents } from '@/services/live';
 import type { Health, OverviewData, Shop } from '@/types';
 
 interface HubContextValue {
@@ -54,14 +55,10 @@ export function HubProvider({ children }: { children: React.ReactNode }) {
 
   const refresh = useCallback(async () => {
     try {
-      const [ov, sh, he] = await Promise.all([
-        fetchOverview(selectedShopKey || undefined),
-        fetchShops(),
-        fetchHealth(),
-      ]);
-      setOverview(ov);
-      setShops(sh.shops || []);
-      setHealth(he);
+      const res = await fetchHubState(selectedShopKey || undefined);
+      setOverview(res.overview);
+      setShops(res.shops || []);
+      setHealth(res.health);
       setError('');
       setLastUpdated(Date.now());
     } catch (e: any) {
@@ -73,8 +70,9 @@ export function HubProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     refresh();
-    const t = setInterval(refresh, 8000);
-    return () => clearInterval(t);
+    return subscribeHubEvents(() => {
+      refresh();
+    });
   }, [refresh]);
 
   useEffect(() => {
@@ -107,8 +105,7 @@ export function HubProvider({ children }: { children: React.ReactNode }) {
           message.warning('没有可接收指令的店铺，请确认插件已上报');
           return false;
         }
-        message.success(`指令已加入队列（${n} 个店铺），插件将在 1 分钟内执行`);
-        setTimeout(() => refresh(), 2500);
+        message.success(`指令已加入队列（${n} 个店铺），插件将在 30 秒内执行`);
         return true;
       } catch (e: any) {
         message.error(`发送指令失败：${(e && e.message) || e}`);

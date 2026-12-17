@@ -13,7 +13,7 @@ function todayInBangkok() {
 }
 
 // 卖家后台的广告代理接口（不需要登录 ads.tiktok.com）
-async function sellerAdsPost(pathname, p, body, withAdv) {
+export async function sellerAdsPost(pathname, p, body, withAdv) {
   const qs = `locale=zh&language=zh&oec_seller_id=${p.sellerId}${withAdv ? `&aadvid=${p.adsAccountId}` : ''}`;
   const r = await fetch(`${SELLER_ADS}${pathname}?${qs}`, {
     method: 'POST',

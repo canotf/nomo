@@ -1,6 +1,6 @@
 import React from 'react';
 import { useLocation } from '@umijs/max';
-import { Breadcrumb, Layout, Tag, Typography, theme } from 'antd';
+import { Breadcrumb, Layout, Typography, theme } from 'antd';
 import HeaderActions from '@/components/HeaderActions';
 
 const { Text } = Typography;
@@ -9,10 +9,12 @@ const TITLES: Record<string, string> = {
   '/overview': '总览',
   '/analytics': '经营分析',
   '/shops': '店铺管理',
+  '/connected-shops': '已连接店铺',
   '/chat': '客户消息',
   '/returns': '售后工单',
   '/ratings': '评价管理',
   '/ads': '广告投放',
+  '/gmvmax': 'GMV Max 广告',
   '/erp': '妙手 ERP',
   '/missions': '店铺任务',
   '/seckill': '秒杀活动',
@@ -49,7 +51,6 @@ export default function WorkspaceShell({ children }: { children: React.ReactNode
           items={[
             { title: <Text type="secondary">NOMO 中台</Text> },
             { title: <Text strong>{title}</Text> },
-            { title: <Tag color="purple" bordered={false}>本地聚合</Tag> },
           ]}
         />
         <HeaderActions />

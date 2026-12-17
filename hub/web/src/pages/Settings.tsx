@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { Badge, Button, Col, Row, Select, Space, Switch, Tag, Typography } from 'antd';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Alert, Badge, Button, Col, Flex, Input, Row, Select, Space, Switch, Tag, Typography, message } from 'antd';
 import {
   CloudSyncOutlined,
   DatabaseOutlined,
@@ -8,12 +8,27 @@ import {
 } from '@ant-design/icons';
 import { PageContainer, ProCard, ProDescriptions, ProTable } from '@ant-design/pro-components';
 import { useHub } from '@/context';
-import { fetchEvents } from '@/services/api';
+import { applyExtensionUpdate, checkExtensionUpdate, fetchEvents, fetchSettings, saveSettings } from '@/services/api';
 import { usePoll } from '@/hooks';
 import { fmtDateTime, shopSettings } from '@/utils';
 import { EmptyBlock, KpiGrid, ShopCell, StatCard } from '@/components/common';
 
-const { Text, Title } = Typography;
+const { Text } = Typography;
+const DEFAULT_HUB_ROUTE = 'http://127.0.0.1:17890';
+const HUB_ROUTE_KEY = 'nomo-hub-route';
+
+function normalizeRouteUrl(raw: string): string {
+  let s = String(raw || '').trim();
+  if (!s) return '';
+  if (!/^https?:\/\//i.test(s)) s = 'http://' + s;
+  try {
+    const u = new URL(s);
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return '';
+    return `${u.protocol}//${u.host}${u.pathname.replace(/\/+$/, '')}`;
+  } catch {
+    return '';
+  }
+}
 
 const EVENT_TYPE_LABEL: Record<string, { color: string; label: string }> = {
   'shop.register': { color: 'purple', label: '店铺注册' },
@@ -51,6 +66,95 @@ function payloadSummary(e: any): string {
 export default function Settings() {
   const { scopedShops, selectedShopKey, health, runCommand, shops } = useHub();
   const [eventType, setEventType] = useState('');
+  const [hubUrl, setHubUrl] = useState(() => {
+    try {
+      return localStorage.getItem(HUB_ROUTE_KEY) || DEFAULT_HUB_ROUTE;
+    } catch {
+      return DEFAULT_HUB_ROUTE;
+    }
+  });
+  const [pluginInstallDir, setPluginInstallDir] = useState('');
+  const [updateCheck, setUpdateCheck] = useState<any>(null);
+  const [updateResult, setUpdateResult] = useState<any>(null);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [applyingUpdate, setApplyingUpdate] = useState(false);
+
+  useEffect(() => {
+    fetchSettings()
+      .then((r) => {
+        if (r && r.settings && r.settings.pluginInstallDir) {
+          setPluginInstallDir(String(r.settings.pluginInstallDir));
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const savePluginInstallDir = async () => {
+    const val = String(pluginInstallDir || '').trim();
+    try {
+      if (!val) {
+        const r = await saveSettings({ pluginInstallDir: '' });
+        const saved = r && r.settings && r.settings.pluginInstallDir ? String(r.settings.pluginInstallDir) : '';
+        setPluginInstallDir(saved);
+        message.success('已清除插件安装目录配置');
+        return;
+      }
+      const r = await saveSettings({ pluginInstallDir: val });
+      const saved = r && r.settings && r.settings.pluginInstallDir ? String(r.settings.pluginInstallDir) : val;
+      setPluginInstallDir(saved);
+      message.success(`插件安装目录已验证并保存：${saved}`);
+    } catch (e: any) {
+      message.error((e && e.message) || '该目录不是 NOMO 插件安装地址');
+    }
+  };
+
+  const doCheckUpdate = async () => {
+    setCheckingUpdate(true);
+    try {
+      const r = await checkExtensionUpdate();
+      setUpdateCheck(r);
+      if (!r.ok) message.error(`检查失败：${r.error || '未知错误'}`);
+      else message.success(`最新版本 v${r.manifest.version}`);
+    } catch (e: any) {
+      message.error(`检查失败：${(e && e.message) || e}`);
+    } finally {
+      setCheckingUpdate(false);
+    }
+  };
+
+  const doApplyUpdate = async () => {
+    if (!String(pluginInstallDir || '').trim()) {
+      message.warning('请先配置并保存本机插件安装目录，未配置时仅提示新版本，无法下载更新');
+      return;
+    }
+    setApplyingUpdate(true);
+    try {
+      const r = await applyExtensionUpdate();
+      setUpdateResult(r);
+      if (r.ok) message.success(r.message || '本机插件更新完成');
+      else message.error(r.message || r.error || '更新失败');
+    } catch (e: any) {
+      message.error(`更新失败：${(e && e.message) || e}`);
+    } finally {
+      setApplyingUpdate(false);
+    }
+  };
+
+  const saveHubRoute = async (raw: string) => {
+    const url = normalizeRouteUrl(raw);
+    if (!url) {
+      message.error('地址格式无效，请输入 http:// 或 https:// 开头的地址');
+      return;
+    }
+    setHubUrl(url);
+    try {
+      localStorage.setItem(HUB_ROUTE_KEY, url);
+    } catch {
+      /* ignore */
+    }
+    const ok = await runCommand({ all: true, type: 'set-config', payload: { hubConfig: { url } } });
+    if (ok) message.info(`已将中台地址下发到全部店铺插件：${url}`);
+  };
 
   const settingsRows = useMemo(
     () =>
@@ -69,7 +173,9 @@ export default function Settings() {
   const events = usePoll(
     () => fetchEvents({ shopKey: selectedShopKey || undefined, type: eventType || undefined, limit: 80 }),
     [selectedShopKey, eventType],
-    10000
+    0,
+    true,
+    ['ingest', 'commands']
   );
   const shopMap = useMemo(() => new Map(shops.map((s) => [s.shop_key, s])), [shops]);
 
@@ -103,6 +209,22 @@ export default function Settings() {
           {r.settings?.updateInfo ? <Tag color="orange">新版本 v{r.settings.updateInfo.version}</Tag> : <Text type="secondary" style={{ fontSize: 14 }}>已是最新 / 未检查</Text>}
         </Space>
       ),
+    },
+    {
+      title: '中台地址',
+      key: 'hub',
+      width: 190,
+      render: (_: any, r: any) => {
+        const url = r.settings?.hub?.url;
+        return url ? (
+          <Space direction="vertical" size={2}>
+            <Text code style={{ fontSize: 13 }} copyable>{url}</Text>
+            {r.settings?.hub?.enabled === false ? <Tag color="default">已关闭上报</Tag> : null}
+          </Space>
+        ) : (
+          <Text type="secondary" code style={{ fontSize: 13 }}>{DEFAULT_HUB_ROUTE}</Text>
+        );
+      },
     },
     {
       title: '妙手增强开关',
@@ -190,14 +312,13 @@ export default function Settings() {
     ['经营分析', '今日 GMV、小时趋势、状态分布、取消分析、热卖商品'],
     ['飞书通知与日报', '测试消息、评价卡片、可视化 Cron 日报、版本提醒'],
     ['妙手 ERP 增强', '面单智能标注、批量申请运单号、移入待打单、订单 ID 快捷搜索'],
-    ['卖家后台增强', '广告简洁模式、折扣任务助手、联盟回顶、达人二维码、商品图库'],
+    ['卖家后台增强', '折扣任务助手、联盟回顶、达人二维码、商品图库'],
     ['指令下行', '中台可远程刷新、标记已读、发日报、改配置、打开平台页面'],
   ];
 
   return (
     <PageContainer
-      title="插件设置与系统"
-      subTitle="集中管理各店铺插件开关、版本更新，查看中台运行状态与原始上报事件流"
+      title={false}
       extra={
         <Space>
           <Button icon={<CloudSyncOutlined />} onClick={() => runCommand({ all: true, type: 'check-update' })}>全部检查更新</Button>
@@ -212,6 +333,123 @@ export default function Settings() {
           <StatCard title="待执行指令" value={health?.pendingCommands ?? 0} suffix="条" icon={<CloudSyncOutlined />} accent="#faad14" footer="插件每分钟拉取一次指令队列" />
           <StatCard title="在线窗口" value={health ? Math.round((health.onlineWindowMs || 0) / 60000) : 5} suffix="分钟" accent="#16a34a" footer={`数据目录 ${health?.dataDir || '—'}`} />
         </KpiGrid>
+
+        <ProCard bordered title="中台路由配置" extra={<Text type="secondary">默认 {DEFAULT_HUB_ROUTE}</Text>}>
+          <Space direction="vertical" size={10} style={{ width: '100%' }}>
+            <Flex wrap gap={8} align="center">
+              <Input
+                value={hubUrl}
+                onChange={(e) => setHubUrl(e.target.value)}
+                placeholder={DEFAULT_HUB_ROUTE}
+                style={{ width: 360 }}
+                allowClear
+              />
+              <Button type="primary" onClick={() => saveHubRoute(hubUrl)}>
+                保存并下发到全部店铺
+              </Button>
+              <Button onClick={() => saveHubRoute(DEFAULT_HUB_ROUTE)}>恢复默认</Button>
+            </Flex>
+            <Text type="secondary">
+              同一局域网其他电脑可填写中台所在电脑的地址（例如 http://192.168.1.100:17890），中台已监听 0.0.0.0；请确保系统防火墙允许端口 17890。
+            </Text>
+            {health?.lanUrls?.length ? (
+              <Space wrap size={8}>
+                <Text type="secondary">中台当前局域网地址：</Text>
+                {health.lanUrls.map((u) => (
+                  <Text key={u} code copyable style={{ fontSize: 14 }}>{u}</Text>
+                ))}
+              </Space>
+            ) : null}
+          </Space>
+        </ProCard>
+
+        <ProCard bordered title="插件更新配置" extra={<Text type="secondary">仅更新本机插件</Text>}>
+          <Space direction="vertical" size={10} style={{ width: '100%' }}>
+            <Flex wrap gap={8} align="center">
+              <Input
+                value={pluginInstallDir}
+                onChange={(e) => setPluginInstallDir(e.target.value)}
+                placeholder="请填写本机 NOMO 插件安装目录（目录内包含 manifest.json）"
+                style={{ width: 520 }}
+                allowClear
+              />
+              <Button onClick={savePluginInstallDir}>保存安装目录</Button>
+              <Button icon={<CloudSyncOutlined />} loading={checkingUpdate} onClick={doCheckUpdate}>
+                检查更新
+              </Button>
+              <Button
+                type="primary"
+                danger
+                loading={applyingUpdate}
+                disabled={!String(pluginInstallDir || '').trim() || updateCheck?.canApply === false}
+                onClick={doApplyUpdate}
+              >
+                更新本机全部插件
+              </Button>
+            </Flex>
+            <Text type="secondary">
+              请填写本机 NOMO 插件安装目录（目录内包含 manifest.json，例如 D:\NOMO\extension）。保存时会校验该目录是否为 NOMO 插件目录；更新时会覆盖此目录并通知本机插件重载，局域网其他电脑下的插件不会更新。未配置目录时只提示新版本，无法下载更新。
+            </Text>
+            {updateCheck ? (
+              updateCheck.ok ? (
+                <Alert
+                  type={updateCheck.installDirValid ? 'info' : 'warning'}
+                  showIcon
+                  message={
+                    <Space wrap>
+                      <Text strong>最新版本 v{updateCheck.manifest.version}</Text>
+                      {updateCheck.hasUpdate ? <Tag color="red">有更新</Tag> : <Tag color="green">已是最新</Tag>}
+                      <Text type="secondary">本机插件版本：{updateCheck.localVersions?.length ? updateCheck.localVersions.join(' / ') : '未知'}</Text>
+                    </Space>
+                  }
+                  description={
+                    <Space direction="vertical" size={4} style={{ width: '100%' }}>
+                      {updateCheck.manifest.notes ? <Text>{updateCheck.manifest.notes}</Text> : null}
+                      {updateCheck.installDirValid && updateCheck.manifest.download ? (
+                        <Text type="secondary" copyable>下载地址：{updateCheck.manifest.download}</Text>
+                      ) : null}
+                      <Text type="secondary">
+                        本机插件 {updateCheck.localShops?.length || 0} 个 · 局域网远程插件 {updateCheck.remoteShops?.length || 0} 个（不会更新）
+                      </Text>
+                      {updateCheck.installDirValid ? (
+                        <Text type="secondary" code>插件安装目录：{updateCheck.installDir}（v{updateCheck.localVersions?.[0] || updateCheck.extensionDirs?.[0]?.version || '—'}）</Text>
+                      ) : (
+                        <Text type="warning">
+                          {updateCheck.installDir
+                            ? `插件安装目录无效：${updateCheck.installDirError || updateCheck.installDir}`
+                            : '尚未配置本机插件安装目录，仅提示新版本信息，暂不可下载更新。请先在上方填写并保存插件安装目录。'}
+                        </Text>
+                      )}
+                    </Space>
+                  }
+                />
+              ) : (
+                <Alert type="error" showIcon message={`检查失败：${updateCheck.error || '未知错误'}`} />
+              )
+            ) : null}
+            {updateResult ? (
+              updateResult.ok ? (
+                <Alert
+                  type="success"
+                  showIcon
+                  message={updateResult.message}
+                  description={
+                    <Space direction="vertical" size={2}>
+                      {updateResult.updated?.map((u: any) => (
+                        <Text key={u.path} code>{u.path}</Text>
+                      ))}
+                      {updateResult.skippedRemoteShops?.length ? (
+                        <Text type="secondary">已跳过局域网远程插件：{updateResult.skippedRemoteShops.join('、')}</Text>
+                      ) : null}
+                    </Space>
+                  }
+                />
+              ) : (
+                <Alert type="error" showIcon message={`更新失败：${updateResult.message || updateResult.error || '未知错误'}`} />
+              )
+            ) : null}
+          </Space>
+        </ProCard>
 
         <Row gutter={[12, 12]}>
           <Col xs={24} xl={10}>
@@ -268,7 +506,7 @@ export default function Settings() {
             search={false}
             options={false}
             pagination={false}
-            scroll={{ x: 1040 }}
+            scroll={{ x: 1210 }}
             locale={{
               emptyText: <EmptyBlock title="暂无插件配置数据" description="插件启动后会自动上报不含密钥明文的配置快照" />,
             }}

@@ -5,7 +5,7 @@ import { PageContainer, ProCard, ProTable } from '@ant-design/pro-components';
 import { useHub } from '@/context';
 import type { Shop } from '@/types';
 import { fmtMoney, fmtNum, shopOrders, timeAgo } from '@/utils';
-import { DeltaTag, EmptyBlock, HourlyChart, KpiGrid, MiniBars, ShopCell, StatCard } from '@/components/common';
+import { DeltaTag, EmptyBlock, HourlyChart, KpiGrid, MiniBars, ShopCell, StatCard, StatusPie } from '@/components/common';
 
 const { Text } = Typography;
 
@@ -243,8 +243,7 @@ export default function Analytics() {
 
   return (
     <PageContainer
-      title="经营分析"
-      subTitle="TikTok 优先 / 妙手回退的今日订单、小时趋势、状态分布、取消分析与热卖商品"
+      title={false}
       extra={
         <Space>
           {currencies.length > 1 ? (
@@ -302,44 +301,37 @@ export default function Analytics() {
         ) : (
           <>
             <Row gutter={[12, 12]}>
-              <Col xs={24} xl={16}>
+              <Col xs={24} xl={15}>
                 <ProCard bordered title="今日小时 GMV / 订单趋势" extra={<Text type="secondary" style={{ fontSize: 14 }}>按本机时区统计</Text>} style={{ height: '100%' }}>
                   <HourlyChart hourly={agg.hourly} currency={displayCurrency} />
                 </ProCard>
               </Col>
-              <Col xs={24} xl={8}>
+              <Col xs={24} xl={9}>
                 <ProCard bordered title="订单状态分布" extra={<Text type="secondary" style={{ fontSize: 14 }}>{statusTotal} 单</Text>} style={{ height: '100%' }}>
-                  <Space direction="vertical" size={12} style={{ width: '100%' }}>
-                    {agg.status.map((st: any) => {
-                      const pct = statusTotal > 0 ? Math.round((Number(st.count) / statusTotal) * 100) : 0;
-                      return (
-                        <Space key={st.name} direction="vertical" size={2} style={{ width: '100%' }}>
-                          <Space style={{ width: '100%', justifyContent: 'space-between' }}>
-                            <Text>{st.name}</Text>
-                            <Text strong>{fmtNum(st.count)}</Text>
-                          </Space>
-                          <Progress percent={pct} showInfo={false} strokeColor={statusColors[st.name] || '#7c3aed'} size="small" />
-                        </Space>
-                      );
-                    })}
-                  </Space>
+                  <StatusPie data={agg.status} height={320} />
                 </ProCard>
               </Col>
             </Row>
 
-            <Row gutter={[12, 12]}>
+            <Row gutter={[12, 12]} align="stretch">
               <Col xs={24} xl={9}>
-                <ProCard bordered title="取消订单近 7 天趋势" extra={<Tag>{agg.cancel.today} 单今日取消</Tag>} style={{ height: '100%' }}>
+                <ProCard
+                  bordered
+                  title="取消订单近 7 天趋势"
+                  extra={<Tag>{agg.cancel.today} 单今日取消</Tag>}
+                  style={{ height: 440, display: 'flex', flexDirection: 'column' }}
+                  bodyStyle={{ padding: 14, flex: 1, overflow: 'hidden' }}
+                >
                   {agg.cancel.days.length ? (
-                    <Space direction="vertical" size={12} style={{ width: '100%' }}>
+                    <Space direction="vertical" size={8} style={{ width: '100%' }}>
                       <MiniBars
                         values={agg.cancel.days.map((d: any) => d.count)}
                         labels={agg.cancel.days.map((d: any) => d.label)}
-                        height={130}
+                        height={300}
                       />
-                      <Space style={{ width: '100%', justifyContent: 'space-between' }}>
+                      <Space size={8} align="baseline">
                         <Text type="secondary">累计取消总数</Text>
-                        <Text strong style={{ fontSize: 18 }}>{fmtNum(agg.cancel.total)}</Text>
+                        <Text strong style={{ fontSize: 20 }}>{fmtNum(agg.cancel.total)}</Text>
                       </Space>
                     </Space>
                   ) : (
@@ -348,7 +340,13 @@ export default function Analytics() {
                 </ProCard>
               </Col>
               <Col xs={24} xl={15}>
-                <ProCard bordered title="今日热卖商品" extra={<Text type="secondary" style={{ fontSize: 14 }}>按 GMV 排序 · Top {agg.topProducts.length}</Text>} bodyStyle={{ padding: 0 }}>
+                <ProCard
+                  bordered
+                  title="今日热卖商品"
+                  extra={<Text type="secondary" style={{ fontSize: 14 }}>按 GMV 排序 · Top {agg.topProducts.length}</Text>}
+                  style={{ height: 440, display: 'flex', flexDirection: 'column' }}
+                  bodyStyle={{ padding: 0, flex: 1, overflowY: 'auto' }}
+                >
                   <ProTable
                     rowKey="id"
                     columns={productColumns}

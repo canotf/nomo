@@ -16,7 +16,7 @@ import {
 } from 'antd';
 import { ArrowDownOutlined, ArrowUpOutlined } from '@ant-design/icons';
 import { StatisticCard } from '@ant-design/pro-components';
-import { Line, Column } from '@ant-design/plots';
+import { Line, Column, Pie } from '@ant-design/plots';
 import { Link } from '@umijs/max';
 import type { Shop, TrendPoint } from '@/types';
 import { fmtNum, regionLabel, shopName } from '@/utils';
@@ -42,21 +42,90 @@ export function OnlineBadge({ online, lastSeen }: { online: boolean; lastSeen?: 
   );
 }
 
+const SHOP_AVATAR_COLORS = ['#7c3aed', '#2563eb', '#0ea5e9', '#16a34a', '#f59e0b', '#ec4899', '#14b8a6', '#8b5cf6'];
+
+function shopAvatarColor(seed: string) {
+  let h = 0;
+  for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) >>> 0;
+  return SHOP_AVATAR_COLORS[h % SHOP_AVATAR_COLORS.length];
+}
+
+/** 店铺头像：优先用卖家信息接口返回的 logo，加载不到再用首字兜底 */
+export function ShopAvatar({ shop, size = 32 }: { shop?: Shop | null; size?: number }) {
+  const [failed, setFailed] = React.useState(false);
+  const name = shop ? shopName(shop) : '店铺';
+  const url = String(shop?.profile?.avatar || '');
+  const initial = (name || '店').trim().charAt(0).toUpperCase();
+  const showImg = !!url && !failed;
+  return (
+    <span style={{ position: 'relative', width: size, height: size, flex: 'none', display: 'inline-block' }}>
+      {showImg ? (
+        <img
+          src={url}
+          alt={name}
+          onError={() => setFailed(true)}
+          style={{
+            width: size,
+            height: size,
+            borderRadius: '50%',
+            objectFit: 'cover',
+            display: 'block',
+            border: '1px solid #ece9f6',
+            background: '#fff',
+          }}
+        />
+      ) : (
+        <span
+          style={{
+            width: size,
+            height: size,
+            borderRadius: '50%',
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            color: '#fff',
+            fontWeight: 700,
+            fontSize: Math.max(12, Math.floor(size * 0.46)),
+            background: `linear-gradient(135deg, ${shopAvatarColor(name)} 0%, ${shopAvatarColor(name + 'x')} 100%)`,
+            boxShadow: '0 2px 6px rgba(124,58,237,0.18)',
+          }}
+        >
+          {initial}
+        </span>
+      )}
+      {shop ? (
+        <span
+          style={{
+            position: 'absolute',
+            right: -1,
+            bottom: -1,
+            width: Math.max(9, Math.round(size * 0.3)),
+            height: Math.max(9, Math.round(size * 0.3)),
+            borderRadius: '50%',
+            background: shop.online ? '#16a34a' : '#9ca3af',
+            border: '2px solid #fff',
+          }}
+        />
+      ) : null}
+    </span>
+  );
+}
+
 export function ShopCell({ shop, showId = true }: { shop: Shop; showId?: boolean }) {
   return (
-    <Space direction="vertical" size={0}>
-      <Space size={6}>
-        <Badge status={shop.online ? 'success' : 'default'} />
+    <Space size={8} align="center">
+      <ShopAvatar shop={shop} size={30} />
+      <Space direction="vertical" size={0}>
         <Link to={`/shops/${encodeURIComponent(shop.shop_key)}`}>
           <Text strong>{shopName(shop)}</Text>
         </Link>
+        {showId ? (
+          <Text type="secondary" style={{ fontSize: 14 }}>
+            {shop.region ? `${regionLabel(shop.region)} · ` : ''}
+            Seller {shop.seller_id || shop.shop_key}
+          </Text>
+        ) : null}
       </Space>
-      {showId ? (
-        <Text type="secondary" style={{ fontSize: 14 }}>
-          {shop.region ? `${regionLabel(shop.region)} · ` : ''}
-          Seller {shop.seller_id || shop.shop_key}
-        </Text>
-      ) : null}
     </Space>
   );
 }
@@ -239,6 +308,13 @@ export function TrendChart({
       xAxis={{ label: { autoHide: true, autoRotate: false, style: AXIS_LABEL_STYLE } }}
       yAxis={{ label: { formatter: (v: any) => formatValue(Number(v)), style: AXIS_LABEL_STYLE } }}
       legend={{ position: 'top-left', itemName: { style: { fontSize: 14 } } }}
+      appendPadding={[16, 8, 0, 8]}
+      label={{
+        position: 'top',
+        offsetY: 2,
+        style: { fontSize: 13, fill: '#595959', fontWeight: 500 },
+        formatter: (d: any) => formatValue(Number(d?.value ?? 0)),
+      }}
       tooltip={{
         domStyles: TOOLTIP_DOM_STYLES,
         formatter: (d: any) => ({ name: d.name, value: formatValue(Number(d.value)) }),
@@ -275,6 +351,13 @@ export function HourlyChart({
       xAxis={{ label: { autoHide: true, style: AXIS_LABEL_STYLE } }}
       yAxis={{ label: { formatter: (v: any) => fmtNum(v), style: AXIS_LABEL_STYLE } }}
       legend={false}
+      appendPadding={[18, 0, 0, 0]}
+      label={{
+        position: 'top',
+        offsetY: 2,
+        style: { fontSize: 13, fill: '#595959', fontWeight: 500 },
+        formatter: (d: any) => (Number(d?.gmv) > 0 ? fmtNum(d.gmv) : ''),
+      }}
       tooltip={{
         domStyles: TOOLTIP_DOM_STYLES,
         formatter: (d: any) => ({
@@ -307,7 +390,48 @@ export function MiniBars({
       legend={false}
       xAxis={{ label: { autoHide: true, style: AXIS_LABEL_STYLE } }}
       yAxis={{ label: { formatter: (v: any) => fmtNum(v), style: AXIS_LABEL_STYLE } }}
+      appendPadding={[16, 0, 0, 0]}
+      label={{
+        position: 'top',
+        offsetY: 2,
+        style: { fontSize: 13, fill: '#595959', fontWeight: 500 },
+        formatter: (d: any) => fmtNum(d?.value),
+      }}
       tooltip={{ domStyles: TOOLTIP_DOM_STYLES }}
+    />
+  );
+}
+
+export function StatusPie({
+  data,
+  height = 300,
+}: {
+  data: Array<{ name: string; count: number }>;
+  height?: number;
+}) {
+  const rows = data.filter((d) => Number(d.count) > 0).map((d) => ({ type: d.name, value: Number(d.count) || 0 }));
+  if (!rows.length) {
+    return <EmptyBlock title="暂无订单状态数据" />;
+  }
+  const colors = ['#8c8c8c', '#1677ff', '#faad14', '#52c41a', '#ff4d4f', '#7c3aed', '#13c2c2'];
+  return (
+    <Pie
+      data={rows}
+      angleField="value"
+      colorField="type"
+      height={height}
+      radius={0.9}
+      color={colors}
+      label={{
+        type: 'outer',
+        style: { fontSize: 13, fill: '#595959' },
+        formatter: (d: any) => `${d?.type || ''} ${fmtNum(d?.value)}`.trim(),
+      }}
+      legend={false}
+      tooltip={{
+        domStyles: TOOLTIP_DOM_STYLES,
+        formatter: (d: any) => ({ name: d.type, value: `${fmtNum(d.value)} 单` }),
+      }}
     />
   );
 }

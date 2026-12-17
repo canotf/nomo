@@ -9,6 +9,19 @@ const MAX_BATCH = 50;
 const MAX_BATCHES = 5;
 const FLUSH_TIMEOUT_MS = 4000;
 const CMD_TIMEOUT_MS = 5000;
+export const DEFAULT_HUB_URL_VALUE = DEFAULT_HUB_URL;
+
+export function normalizeHubUrl(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  try {
+    const u = new URL(s);
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return '';
+    return `${u.protocol}//${u.host}${u.pathname.replace(/\/+$/, '')}`;
+  } catch (e) {
+    return '';
+  }
+}
 
 /* 所有 outbox 读写串行化，避免聊天/售后/评价三个轮询同时改 storage 互相覆盖 */
 let chain = Promise.resolve();
@@ -46,11 +59,32 @@ async function hubConfig() {
     /* ignore */
   }
   const c = (st && st.hubConfig) || {};
+  const norm = normalizeHubUrl(c.url);
   return {
-    url: String(c.url || DEFAULT_HUB_URL).replace(/\/+$/, ''),
+    url: norm || DEFAULT_HUB_URL,
     token: String(c.token || ''),
     enabled: c.enabled !== false,
   };
+}
+
+export async function testHubConnection(rawUrl, rawToken) {
+  const url = normalizeHubUrl(rawUrl) || DEFAULT_HUB_URL;
+  const st = await chrome.storage.local.get('hubConfig');
+  const token = rawToken != null ? String(rawToken || '') : String((st && st.hubConfig && st.hubConfig.token) || '');
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), CMD_TIMEOUT_MS);
+  try {
+    const headers = {};
+    if (token) headers['x-nomo-token'] = token;
+    const r = await fetch(`${url}/api/health`, { headers, signal: ctrl.signal, cache: 'no-store' });
+    const j = await r.json().catch(() => null);
+    if (!r.ok || !j || !j.ok) return { ok: false, error: `HTTP_${r.status}` };
+    return { ok: true, url, version: j.version, port: j.port, shops: j.shops };
+  } catch (e) {
+    return { ok: false, error: String((e && e.message) || e) };
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function hubHeaders(cfg) {
@@ -99,6 +133,27 @@ function normalizeEvent(p, item) {
         adsSource: String((p && p.adsSource) || ''),
         bcId: String((p && (p.bcId || p.bc_id)) || ''),
         managed: !!(p && (p.managed || p.gmvMode === 'agency')),
+        avatar: String((p && p.avatar) || ''),
+        accountId: String((p && p.accountId) || ''),
+        globalShopName: String((p && p.globalShopName) || ''),
+        sellerRegion: String((p && p.sellerRegion) || ''),
+        regionName: String((p && p.regionName) || ''),
+        timezone: String((p && p.timezone) || ''),
+        timeZone: String((p && p.timeZone) || ''),
+        sellerType: String((p && p.sellerType) || ''),
+        businessType: String((p && p.businessType) || ''),
+        status: String((p && p.status) || ''),
+        shopStatus: String((p && p.shopStatus) || ''),
+        sellerCondition: String((p && p.sellerCondition) || ''),
+        verifiedDocuments: String((p && p.verifiedDocuments) || ''),
+        isSubAccount: !!(p && p.isSubAccount),
+        phoneVerified: !!(p && p.phoneVerified),
+        emailVerified: !!(p && p.emailVerified),
+        conflict: !!(p && p.conflict),
+        testFlag: String((p && p.testFlag) || ''),
+        globalSellerId: String((p && p.globalSellerId) || ''),
+        sellerMap: Array.isArray(p && p.sellerMap) ? p.sellerMap : [],
+        profileVersion: Number((p && p.profileVersion) || 0),
       },
     },
     type: String((item && item.type) || ''),
@@ -210,6 +265,50 @@ export async function getHubStatus() {
   };
 }
 
+/* ---------------- GMV Max 直连凭证（仅内存） ----------------
+ * 中台用卖家后台 Cookie 直接请求 oec_ads 接口，页面刷新不再等指令队列/30 秒轮询。
+ * Cookie 只 POST 给本机中台内存，不写 storage、不落库。
+ */
+export async function pushGmvAuth(p) {
+  try {
+    if (!p || !p.sellerId) return { ok: false, error: 'NO_SHOP' };
+    if (typeof chrome === 'undefined' || !chrome.cookies || !chrome.cookies.getAll) {
+      return { ok: false, error: 'NO_COOKIES_API' };
+    }
+    const cookies = await chrome.cookies.getAll({ url: 'https://seller.tiktokshopglobalselling.com/' });
+    const cookie = (cookies || [])
+      .filter((c) => c && c.name)
+      .map((c) => `${c.name}=${c.value}`)
+      .join('; ');
+    if (!cookie) return { ok: false, error: 'NO_COOKIE' };
+    const cfg = await hubConfig();
+    if (!cfg.enabled) return { ok: false, error: 'DISABLED' };
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), CMD_TIMEOUT_MS);
+    try {
+      const r = await fetch(`${cfg.url}/api/gmvmax/auth`, {
+        method: 'POST',
+        headers: hubHeaders(cfg),
+        body: JSON.stringify({
+          shopKey: `tt:${p.sellerId}`,
+          sellerId: String(p.sellerId),
+          adsAccountId: String(p.adsAccountId || ''),
+          timeZone: String(p.timeZone || p.timezone || ''),
+          cookie,
+        }),
+        signal: ctrl.signal,
+      });
+      const j = await r.json().catch(() => null);
+      if (!r.ok || !j || !j.ok) return { ok: false, error: (j && j.error) || `HTTP_${r.status}` };
+      return { ok: true };
+    } finally {
+      clearTimeout(timer);
+    }
+  } catch (e) {
+    return { ok: false, error: String((e && e.message) || e) };
+  }
+}
+
 /* ---------------- 中台指令（下行） ---------------- */
 
 export async function pollHubCommands(shopKey) {
@@ -235,14 +334,100 @@ export async function pollHubCommands(shopKey) {
   }
 }
 
-export async function reportHubCommand(id, ok, result, error) {
+/* ---------------- 实时通道：中台下发指令后立刻推过来 ----------------
+ * 中台创建指令时会 SSE 广播 `update {reason:'commands'}`，
+ * 这里常驻一条长连接接住它，指令就能秒达，不必等 30 秒定时器。
+ */
+function parseSseChunk(chunk) {
+  let event = 'message';
+  const data = [];
+  for (const line of String(chunk || '').split('\n')) {
+    if (!line || line.startsWith(':')) continue;
+    if (line.startsWith('event:')) event = line.slice(6).trim();
+    else if (line.startsWith('data:')) data.push(line.slice(5).trim());
+  }
+  if (!data.length) return null;
+  try {
+    return { event, data: JSON.parse(data.join('\n')) };
+  } catch (e) {
+    return null;
+  }
+}
+
+let streamTimer = null;
+let streamStarted = false;
+
+export function connectHubStream(onUpdate) {
+  if (streamStarted) return;
+  streamStarted = true;
+
+  const reconnect = () => {
+    if (streamTimer) return;
+    streamTimer = setTimeout(() => {
+      streamTimer = null;
+      open();
+    }, 3000);
+    try {
+      streamTimer.unref && streamTimer.unref();
+    } catch (e) {
+      /* ignore */
+    }
+  };
+
+  const open = async () => {
+    const cfg = await hubConfig().catch(() => null);
+    if (!cfg || !cfg.enabled) return reconnect();
+    let reader = null;
+    try {
+      const headers = { accept: 'text/event-stream' };
+      if (cfg.token) headers['x-nomo-token'] = cfg.token;
+      const res = await fetch(`${cfg.url}/api/stream`, { headers, cache: 'no-store' });
+      if (!res.ok || !res.body) throw new Error(`HTTP_${res.status}`);
+      reader = res.body.getReader();
+      const dec = new TextDecoder();
+      let buf = '';
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        let idx;
+        while ((idx = buf.indexOf('\n\n')) >= 0) {
+          const evt = parseSseChunk(buf.slice(0, idx));
+          buf = buf.slice(idx + 2);
+          if (evt && onUpdate) {
+            try {
+              onUpdate(evt);
+            } catch (e) {
+              /* 回调自己兜底 */
+            }
+          }
+        }
+      }
+    } catch (e) {
+      /* 断线/中台没开 → 退避重连 */
+    } finally {
+      if (reader && reader.cancel) reader.cancel().catch(() => {});
+      reconnect();
+    }
+  };
+
+  open();
+}
+
+export async function getHubBaseUrl() {
+  const cfg = await hubConfig();
+  return cfg.url;
+}
+
+export async function reportHubCommand(id, ok, result, error, baseUrl) {
   if (!id) return { ok: false };
   const cfg = await hubConfig();
-  if (!cfg.url) return { ok: false, error: 'NO_HUB' };
+  const url = baseUrl || cfg.url;
+  if (!url) return { ok: false, error: 'NO_HUB' };
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), CMD_TIMEOUT_MS);
   try {
-    const r = await fetch(`${cfg.url}/api/commands/result`, {
+    const r = await fetch(`${url}/api/commands/result`, {
       method: 'POST',
       headers: hubHeaders(cfg),
       body: JSON.stringify({ id, ok: !!ok, result: result === undefined ? null : result, error: error || '' }),
@@ -468,10 +653,63 @@ export function pushDashboardSnapshot(p, data) {
   return pushToHub(p, items);
 }
 
+/* GMV Max 广告组（概览 + 广告计划列表），中台 GMV Max 页读取 */
+export function pushGmvMaxSnapshot(p, data) {
+  if (!p || !p.sellerId) return Promise.resolve({ ok: false, error: 'NO_SHOP' });
+  if (!data || typeof data !== 'object') return Promise.resolve({ ok: false, error: 'NO_DATA' });
+  const now = Date.now();
+  const range = data.range || {};
+  const st = (data.overview && data.overview.statistics) || {};
+  const metrics = {};
+  const metricMap = {
+    cost: 'gmvmax.cost',
+    onsite_roi2_shopping_sku: 'gmvmax.orders',
+    cost_per_onsite_roi2_shopping_sku: 'gmvmax.cpo',
+    onsite_roi2_shopping_value: 'gmvmax.revenue',
+    onsite_roi2_shopping: 'gmvmax.roi',
+  };
+  for (const [k, name] of Object.entries(metricMap)) {
+    const v = Number(st[k]);
+    if (Number.isFinite(v)) metrics[name] = v;
+  }
+  const product = data.campaigns && data.campaigns.product;
+  if (product) metrics['gmvmax.campaigns'] = (product.items || []).length;
+
+  return pushToHub(p, [
+    {
+      id: `gmvmax:tt:${p.sellerId}:${range.start || ''}:${range.end || ''}:${Math.floor(now / 600000)}`,
+      type: 'gmvmax.snapshot',
+      ts: now,
+      payload: Object.assign({}, data, { at: data.at || now }),
+      metrics,
+    },
+  ]);
+}
+
+/* 单个广告计划的「数据分析」抽屉数据（中台点开抽屉时按需拉取） */
+export function pushGmvCampaignSnapshot(p, data) {
+  if (!p || !p.sellerId) return Promise.resolve({ ok: false, error: 'NO_SHOP' });
+  if (!data || typeof data !== 'object') return Promise.resolve({ ok: false, error: 'NO_DATA' });
+  const now = Date.now();
+  const range = data.range || {};
+  return pushToHub(p, [
+    {
+      id: `gmvmaxc:tt:${p.sellerId}:${data.campaignId || ''}:${range.start || ''}:${range.end || ''}:${Math.floor(
+        now / 60000
+      )}`,
+      type: 'gmvmax.campaign.snapshot',
+      ts: now,
+      payload: Object.assign({}, data, { at: data.at || now }),
+    },
+  ]);
+}
+
 export function pushSettingsSnapshot(p, st) {
   if (!p || !p.sellerId) return Promise.resolve({ ok: false, error: 'NO_SHOP' });
   const src = st || {};
   const notify = src.notify || {};
+  const hc = src.hubConfig || {};
+  const hubUrl = normalizeHubUrl(hc.url) || DEFAULT_HUB_URL;
   const updateConfig = Object.assign({ auto: true, feishu: true }, src.updateConfig || {});
   const erp = Object.assign({ annotate: true, applyAll: true, moveBtn: true, idSearch: true }, src.erpFeatures || {});
   const now = Date.now();
@@ -496,6 +734,11 @@ export function pushSettingsSnapshot(p, st) {
         updateCheckedAt: Number(src.updateCheckedAt) || 0,
         updateError: String(src.updateError || ''),
         lastReport: src.lastReport || null,
+        hub: {
+          url: hubUrl,
+          enabled: hc.enabled !== false,
+          tokenConfigured: !!hc.token,
+        },
         at: now,
       },
     },

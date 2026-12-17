@@ -92,8 +92,7 @@ export default function Chat() {
 
   return (
     <PageContainer
-      title="客户消息"
-      subTitle="汇总各店铺客户未读消息，每个浏览器扩展每分钟同步一次"
+      title={false}
       extra={<Button icon={<ReloadOutlined />} onClick={refreshScope} disabled={!scopedShops.length}>刷新消息</Button>}
     >
       <Space direction="vertical" size={12} style={{ width: '100%' }}>

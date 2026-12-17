@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo } from 'react';
+import React, { useMemo } from 'react';
 import {
   Avatar,
   Button,
@@ -73,7 +73,7 @@ const OPEN_PAGES = [
 export default function ShopDetail() {
   const params = useParams<{ key: string }>();
   const navigate = useNavigate();
-  const { setSelectedShopKey, runCommand } = useHub();
+  const { runCommand } = useHub();
   const rawKey = params.key || '';
   let shopKey = rawKey;
   try {
@@ -82,12 +82,8 @@ export default function ShopDetail() {
     /* ignore */
   }
 
-  const poll = usePoll(() => fetchShopDetail(shopKey), [shopKey], 8000, !!shopKey);
+  const poll = usePoll(() => fetchShopDetail(shopKey), [shopKey], 0, !!shopKey, ['ingest', 'commands']);
   const shop: Shop | undefined = poll.data?.shop;
-
-  useEffect(() => {
-    if (shopKey) setSelectedShopKey(shopKey);
-  }, [shopKey, setSelectedShopKey]);
 
   const chat = shop ? shopChat(shop) : null;
   const returns = shop ? shopReturns(shop) : null;
@@ -507,7 +503,7 @@ export default function ShopDetail() {
 
   if (!shop) {
     return (
-      <PageContainer title="店铺详情" subTitle={shopKey}>
+      <PageContainer title={false}>
         <ProCard bordered>
           {poll.loading ? <EmptyBlock title="加载中…" /> : <EmptyBlock title="店铺不存在或尚未上报" description={poll.error || '返回店铺列表查看其他店铺'} />}
         </ProCard>
@@ -519,16 +515,7 @@ export default function ShopDetail() {
 
   return (
     <PageContainer
-      title={name}
-      subTitle={
-        <Space size={10} wrap>
-          <OnlineBadge online={shop.online} lastSeen={shop.last_seen} />
-          <span>Seller {shop.seller_id}</span>
-          {shop.region ? <Tag color="purple" bordered={false}>{regionLabel(shop.region)}</Tag> : null}
-          {shop.version ? <span>v{shop.version}</span> : null}
-          <Text type="secondary">最近上报 {timeAgo(shop.last_seen)}</Text>
-        </Space>
-      }
+      title={false}
       extra={
         <Space wrap>
           <Button icon={<ReloadOutlined />} onClick={() => runCommand({ shopKey: shop.shop_key, type: 'refresh' })}>刷新数据</Button>

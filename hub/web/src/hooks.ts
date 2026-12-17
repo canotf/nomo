@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { subscribeHubEvents } from '@/services/live';
 
 export function usePoll<T>(
   fetcher: () => Promise<T>,
   deps: any[],
   intervalMs = 10000,
-  enabled = true
+  enabled = true,
+  /** 只响应对应类型的 SSE 事件；不传则所有事件都刷新 */
+  reasons?: string[]
 ) {
   const [data, setData] = useState<T | null>(null);
   const [loading, setLoading] = useState(true);
@@ -14,6 +17,8 @@ export function usePoll<T>(
   const aliveRef = useRef(true);
   const fetcherRef = useRef(fetcher);
   fetcherRef.current = fetcher;
+  const reasonsRef = useRef(reasons);
+  reasonsRef.current = reasons;
 
   const load = useCallback(
     async (silent = false) => {
@@ -41,8 +46,17 @@ export function usePoll<T>(
     if (intervalMs > 0) {
       timerRef.current = setInterval(() => load(true), intervalMs);
     }
+    const unsubscribe = subscribeHubEvents((evt) => {
+      const wanted = reasonsRef.current;
+      if (wanted && wanted.length) {
+        const got = (evt && (evt.reasons && evt.reasons.length ? evt.reasons : [evt.reason])) || [];
+        if (!got.some((r) => wanted.includes(r))) return;
+      }
+      load(true);
+    });
     return () => {
       aliveRef.current = false;
+      unsubscribe();
       if (timerRef.current) clearInterval(timerRef.current);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

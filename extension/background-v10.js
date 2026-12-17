@@ -10,17 +10,26 @@ import { fetchReturnCounts } from './lib/returns.js';
 import { fetchUnrepliedRatings, fetchLatestRatings } from './lib/ratings.js';
 import { fetchMissions } from './lib/missions.js';
 import { buildBigscreen } from './lib/bigscreen.js';
+import { fetchGmvMax, fetchCampaignDetail } from './lib/gmvmax.js';
 import {
   pushShopRegister,
   pushChatSnapshot,
   pushReturnsSnapshot,
   pushRatingsSnapshot,
   pushDashboardSnapshot,
+  pushGmvMaxSnapshot,
+  pushGmvCampaignSnapshot,
+  pushGmvAuth,
   pushSettingsSnapshot,
   flushHub,
   getHubStatus,
   pollHubCommands,
+  connectHubStream,
   reportHubCommand,
+  normalizeHubUrl,
+  testHubConnection,
+  getHubBaseUrl,
+  DEFAULT_HUB_URL_VALUE,
 } from './lib/hub.js';
 import { fetchUpdateManifest, isNewer, normalizeVersion, RELEASE_PAGE } from './lib/update.js';
 
@@ -548,6 +557,52 @@ async function pollRatings() {
 }
 
 /* ---------------- 本地中台 ---------------- */
+const GMVMAX_RANGE_KEY = 'gmvMaxRange';
+
+// GMV Max 广告组：中台「GMV Max」页的数据源
+// range 缺省时沿用上一次被要求的日期范围，否则默认今天（曼谷时区）
+let gmvMaxLastAt = 0;
+let gmvMaxLastKey = '';
+async function pushGmvMaxNow(range) {
+  const p = await getShopProfile();
+  if (!p || !p.sellerId) return;
+  pushGmvAuth(p).catch(() => {});
+  const explicit = !!(range && range.start);
+  const wanted = explicit
+    ? range
+    : (await chrome.storage.local.get(GMVMAX_RANGE_KEY))[GMVMAX_RANGE_KEY] || null;
+  if (explicit) {
+    await chrome.storage.local.set({ [GMVMAX_RANGE_KEY]: range }).catch(() => {});
+  }
+
+  // 指令触发的拉取之后通常还会跟着一次快照推送，60 秒内同一范围不重复打平台接口
+  const key = `${p.sellerId}|${(wanted && wanted.start) || ''}|${(wanted && wanted.end) || ''}`;
+  const now = Date.now();
+  if (!explicit && key === gmvMaxLastKey && now - gmvMaxLastAt < 60000) return;
+  gmvMaxLastKey = key;
+  gmvMaxLastAt = now;
+
+  try {
+    const data = await fetchGmvMax(p, wanted);
+    if (data) await pushGmvMaxSnapshot(p, data);
+  } catch (e) {
+    /* 中台没开或平台接口异常时静默，等下次定时器 */
+  }
+}
+
+// 「数据分析」抽屉：按需拉单个广告计划的概览 + 商品明细，中台点开抽屉时下发
+async function pushGmvCampaignNow(input) {
+  const p = await getShopProfile();
+  if (!p || !p.sellerId) return;
+  pushGmvAuth(p).catch(() => {});
+  try {
+    const data = await fetchCampaignDetail(p, input || {});
+    if (data) await pushGmvCampaignSnapshot(p, data);
+  } catch (e) {
+    /* 中台没开或平台接口异常时静默 */
+  }
+}
+
 async function pushDashboardNow() {
   const p = await getShopProfile();
   if (!p || !p.sellerId) return;
@@ -570,6 +625,7 @@ const SETTINGS_STORAGE_KEYS = [
   'updateCheckedAt',
   'updateError',
   'lastReport',
+  'hubConfig',
 ];
 
 async function pushSettingsNow() {
@@ -619,6 +675,20 @@ async function executeHubCommand(cmd) {
       await pushDashboardNow().catch(() => {});
       await pushSettingsNow().catch(() => {});
       return { ok: true, message: '已刷新店铺数据' };
+    case 'gmvmax-fetch': {
+      // 中台 GMV Max 页切换日期范围时按需拉取
+      await pushGmvMaxNow({ start: String(payload.start || ''), end: String(payload.end || '') }).catch(() => {});
+      return { ok: true, message: 'GMV Max 数据已更新' };
+    }
+    case 'gmvmax-campaign': {
+      // 中台点开「数据分析」抽屉时按需拉取单个广告计划
+      await pushGmvCampaignNow({
+        campaignId: String(payload.campaignId || ''),
+        start: String(payload.start || ''),
+        end: String(payload.end || ''),
+      }).catch(() => {});
+      return { ok: true, message: '广告计划数据已更新' };
+    }
     case 'returns-ack':
       await ackReturns();
       return { ok: true, message: '售后已全部标记已读' };
@@ -662,6 +732,22 @@ async function executeHubCommand(cmd) {
         if (payload.notify.appSecret != null) next.appSecret = String(payload.notify.appSecret || '').trim();
         patch.notify = next;
       }
+      if (payload.hubConfig && typeof payload.hubConfig === 'object') {
+        const cur = (await chrome.storage.local.get('hubConfig')).hubConfig || {};
+        const next = {
+          url: normalizeHubUrl(cur.url) || DEFAULT_HUB_URL_VALUE,
+          token: String(cur.token || ''),
+          enabled: cur.enabled !== false,
+        };
+        if (payload.hubConfig.url != null) {
+          const u = normalizeHubUrl(payload.hubConfig.url);
+          if (!u) return { ok: false, error: 'BAD_HUB_URL' };
+          next.url = u;
+        }
+        if (payload.hubConfig.token != null) next.token = String(payload.hubConfig.token || '').trim();
+        if (payload.hubConfig.enabled != null) next.enabled = !!payload.hubConfig.enabled;
+        patch.hubConfig = next;
+      }
       if (!Object.keys(patch).length) return { ok: false, error: 'NO_CONFIG_PATCH' };
       await chrome.storage.local.set(patch);
       await pushSettingsNow().catch(() => {});
@@ -673,25 +759,75 @@ async function executeHubCommand(cmd) {
       await chrome.tabs.create({ url: target });
       return { ok: true, url: target };
     }
+    case 'reload-extension': {
+      return { ok: true, message: '插件文件已更新，即将重新加载' };
+    }
     default:
       return { ok: false, error: 'UNKNOWN_COMMAND' };
   }
 }
 
-async function handleHubCommands() {
+// SSE 广播、30 秒定时器、启动补偿都可能同时触发处理指令；
+// 必须串行执行，否则同一条指令通道里会并发打好几条 GMV Max stat 接口（平台会报系统错误）
+let hubCommandsBusy = false;
+let hubCommandsAgain = false;
+
+async function handleHubCommandsOnce() {
   await flushHub().catch(() => {});
   const p = await getShopProfile().catch(() => null);
   if (!p || !p.sellerId) return;
+  // 每 30 秒的 hub 心跳顺便刷新一次直连 Cookie（中台重启后也能自动补上）
+  pushGmvAuth(p).catch(() => {});
+  const reportUrl = await getHubBaseUrl();
   const cmds = await pollHubCommands(`tt:${p.sellerId}`);
+  // 同一批里重复的 gmvmax-fetch（同一店铺同一日期范围）只拉一次
+  const seenGmvFetch = new Set();
+  let needsDashboard = false;
   for (const cmd of cmds) {
     try {
+      if (cmd.type === 'gmvmax-fetch') {
+        const dedupeKey = JSON.stringify(cmd.payload || {});
+        if (seenGmvFetch.has(dedupeKey)) {
+          await reportHubCommand(cmd.id, true, { ok: true, message: '重复请求已合并' }, undefined, reportUrl);
+          continue;
+        }
+        seenGmvFetch.add(dedupeKey);
+      } else {
+        needsDashboard = true;
+      }
       const r = await executeHubCommand(cmd);
-      await reportHubCommand(cmd.id, !r || r.ok !== false, r || { ok: true });
+      await reportHubCommand(cmd.id, !r || r.ok !== false, r || { ok: true }, undefined, reportUrl);
+      if (cmd.type === 'reload-extension' && r && r.ok !== false) {
+        setTimeout(() => {
+          try {
+            chrome.runtime.reload();
+          } catch (e) {
+            /* ignore */
+          }
+        }, 1200);
+      }
     } catch (e) {
-      await reportHubCommand(cmd.id, false, null, String((e && e.message) || e));
+      await reportHubCommand(cmd.id, false, null, String((e && e.message) || e), reportUrl);
     }
   }
-  if (cmds.length) pushDashboardNow().catch(() => {});
+  // GMV Max 指令有自己的快照上报，不必每条指令都重建整个看板
+  if (needsDashboard) pushDashboardNow().catch(() => {});
+}
+
+async function handleHubCommands() {
+  if (hubCommandsBusy) {
+    hubCommandsAgain = true;
+    return;
+  }
+  hubCommandsBusy = true;
+  try {
+    do {
+      hubCommandsAgain = false;
+      await handleHubCommandsOnce();
+    } while (hubCommandsAgain);
+  } finally {
+    hubCommandsBusy = false;
+  }
 }
 
 try {
@@ -812,7 +948,8 @@ function ensureAlarms() {
   chrome.alarms.create(RETURNS_ALARM, { periodInMinutes: 3, delayInMinutes: 0.6 });
   chrome.alarms.create(RATINGS_ALARM, { periodInMinutes: 5, delayInMinutes: 0.8 });
   chrome.alarms.create(UPDATE_ALARM, { periodInMinutes: 360, delayInMinutes: 1.5 });
-  chrome.alarms.create(HUB_ALARM, { periodInMinutes: 1, delayInMinutes: 0.3 });
+  // 30 秒一次：中台点开「数据分析」抽屉时要尽快拿到数据
+  chrome.alarms.create(HUB_ALARM, { periodInMinutes: 0.5, delayInMinutes: 0.3 });
   chrome.alarms.create(HUB_SNAPSHOT_ALARM, { periodInMinutes: 10, delayInMinutes: 1.2 });
 }
 
@@ -881,7 +1018,10 @@ chrome.runtime.onInstalled.addListener(() => {
   ensureAlarms();
   injectErpHooks();
   getShopProfile().then((p) => {
-    if (p && p.sellerId) pushShopRegister(p);
+    if (p && p.sellerId) {
+      pushShopRegister(p);
+      pushGmvAuth(p);
+    }
     pollChat();
     pollReturns();
     pollRatings();
@@ -894,7 +1034,10 @@ chrome.runtime.onStartup.addListener(() => {
   ensureAlarms();
   injectErpHooks();
   getShopProfile().then((p) => {
-    if (p && p.sellerId) pushShopRegister(p);
+    if (p && p.sellerId) {
+      pushShopRegister(p);
+      pushGmvAuth(p);
+    }
     pollChat();
     pollReturns();
     pollRatings();
@@ -913,10 +1056,32 @@ getShopProfile()
     if (p && p.sellerId) {
       pushShopRegister(p);
       pushSettingsNow();
+      pushGmvAuth(p);
     }
   })
   .catch(() => {});
 setTimeout(() => handleHubCommands(), 2500);
+
+// 中台下发指令后会立刻 SSE 广播，这里常驻一条连接接住 → 指令秒达，不必等定时器
+connectHubStream((evt) => {
+  if (evt && evt.event === 'update' && evt.data && evt.data.reason === 'commands') {
+    handleHubCommands().catch(() => {});
+  }
+});
+
+// 长连接要靠 service worker 常驻才能活着：每 20 秒一次扩展 API 调用，把 30 秒空闲回收顶住
+let keepAliveTimer = null;
+function startKeepAlive() {
+  if (keepAliveTimer) return;
+  keepAliveTimer = setInterval(() => {
+    try {
+      chrome.runtime.getPlatformInfo(() => {});
+    } catch (e) {
+      /* ignore */
+    }
+  }, 20000);
+}
+startKeepAlive();
 
 chrome.alarms.onAlarm.addListener((a) => {
   if (a.name === CHAT_ALARM) pollChat();
@@ -1020,6 +1185,13 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 
   if (msg.type === 'hub-flush') {
     flushHub()
+      .then((r) => sendResponse(r))
+      .catch((e) => sendResponse({ ok: false, error: String((e && e.message) || e) }));
+    return true;
+  }
+
+  if (msg.type === 'hub-test') {
+    testHubConnection(msg.url, msg.token)
       .then((r) => sendResponse(r))
       .catch((e) => sendResponse({ ok: false, error: String((e && e.message) || e) }));
     return true;

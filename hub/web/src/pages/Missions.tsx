@@ -137,8 +137,7 @@ export default function Missions() {
 
   return (
     <PageContainer
-      title="店铺任务"
-      subTitle="汇总已完成待领取任务与进行中的平台任务，按剩余时间排序"
+      title={false}
       extra={<Button icon={<ReloadOutlined />} onClick={refreshScope} disabled={!scopedShops.length}>刷新任务</Button>}
     >
       <Space direction="vertical" size={12} style={{ width: '100%' }}>

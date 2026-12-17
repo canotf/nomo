@@ -142,8 +142,7 @@ export default function Returns() {
 
   return (
     <PageContainer
-      title="售后工单"
-      subTitle="跨店铺查看待商家 / 待客户处理的退货退款，支持远程标记已读"
+      title={false}
       extra={
         <Space>
           <Button icon={<CheckCircleOutlined />} onClick={ackScope} disabled={!scopedShops.length}>全部标记已读</Button>

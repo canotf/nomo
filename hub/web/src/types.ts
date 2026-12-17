@@ -11,12 +11,39 @@ export interface Snapshot<T = any> {
 export interface ShopProfile {
   sellerId?: string;
   shopName?: string;
+  globalShopName?: string;
   region?: string;
+  sellerRegion?: string;
+  regionName?: string;
+  timezone?: string;
+  timeZone?: string;
   shopCode?: string;
+  avatar?: string;
+  accountId?: string;
   adsAccountId?: string;
   adsSource?: string;
   bcId?: string;
   managed?: boolean;
+  sellerType?: string;
+  businessType?: string;
+  status?: string;
+  shopStatus?: string;
+  sellerCondition?: string;
+  verifiedDocuments?: string;
+  isSubAccount?: boolean;
+  phoneVerified?: boolean;
+  emailVerified?: boolean;
+  conflict?: boolean;
+  testFlag?: string;
+  globalSellerId?: string;
+  sellerMap?: Array<{
+    seller_id?: string;
+    region?: string;
+    region_name?: string;
+    is_new?: boolean;
+    shop_status?: string;
+  }>;
+  profileVersion?: number;
   at?: number;
 }
 
@@ -40,6 +67,8 @@ export interface Shop {
   online: boolean;
   status: string;
   latestAt: number;
+  last_ip?: string;
+  is_local?: number;
 }
 
 export interface Health {
@@ -56,9 +85,11 @@ export interface Health {
   metrics: number;
   pendingCommands: number;
   onlineWindowMs: number;
+  lanUrls?: string[];
 }
 
 export interface AlertItem {
+  key?: string;
   shopKey: string;
   shopName: string;
   type: string;

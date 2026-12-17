@@ -168,8 +168,7 @@ export default function Notify() {
 
   return (
     <PageContainer
-      title="飞书与日报"
-      subTitle="集中查看各店铺的飞书机器人配置、日报计划与版本更新状态，测试与修改配置均通过指令下发"
+      title={false}
       extra={
         <Space>
           <Button icon={<SendOutlined />} onClick={() => target('notify-test')} disabled={!scopedShops.length}>测试消息</Button>
@@ -201,7 +200,7 @@ export default function Notify() {
           />
         </ProCard>
 
-        <ProCard bordered title="最近指令记录" extra={<Text type="secondary" style={{ fontSize: 14 }}>每 8 秒自动刷新</Text>} bodyStyle={{ padding: 0 }}>
+        <ProCard bordered title="最近指令记录" extra={<Text type="secondary" style={{ fontSize: 14 }}>指令状态实时更新</Text>} bodyStyle={{ padding: 0 }}>
           <CommandTable shopKey={selectedShopKey || undefined} limit={20} />
         </ProCard>
       </Space>

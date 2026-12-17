@@ -136,6 +136,222 @@ export function shopSettings(shop: Shop) {
   return snapPayload<any>(shop, 'settings.snapshot');
 }
 
+/* ---------------- GMV Max 广告组 ---------------- */
+
+export interface GmvCampaign {
+  id: string;
+  name: string;
+  status: string;
+  statusRaw?: string;
+  externalType?: string;
+  budget: number;
+  cost: number;
+  billedCost?: number;
+  orders: number;
+  cpo: number;
+  revenue: number;
+  roi: number;
+  /** 目标 ROI（template_ad_roas_bid；campaign_target_roi_budget 实际是预算，别用），抽屉头部用 */
+  roiTarget?: number;
+  gmaxMode?: number;
+  eligible?: string;
+}
+
+export interface GmvListRow {
+  id: string;
+  name: string;
+  cost: number;
+  orders: number;
+  cpo: number;
+  revenue: number;
+  roi: number;
+  [key: string]: any;
+}
+
+export interface GmvMaxPayload {
+  ok?: boolean;
+  error?: string;
+  range?: { start: string; end: string };
+  currency?: string;
+  timeZone?: string;
+  overview?: {
+    statistics: Record<string, string | number>;
+    compare: { metric: Record<string, string | number>; rate: Record<string, string | number> };
+    chart: { categories: string[]; series: Array<{ name: string; data: string[] }> };
+  } | null;
+  campaigns?: {
+    product?: { total: number; items: GmvCampaign[]; truncated?: boolean; error?: string };
+    live?: { total: number; items: GmvCampaign[]; truncated?: boolean; error?: string };
+  };
+  /** 「商品」维度列表（post_product_list_v2） */
+  productList?: { total: number; items: GmvListRow[]; truncated?: boolean; error?: string };
+  /** 「创意素材」维度列表（post_creative_list_v2） */
+  creativeList?: { total: number; items: GmvListRow[]; truncated?: boolean; error?: string };
+  at?: number;
+}
+
+export function shopGmvMax(shop: Shop | undefined | null): GmvMaxPayload | null {
+  return snapPayload<GmvMaxPayload>(shop, 'gmvmax.snapshot');
+}
+
+export interface GmvMetric {
+  key: string;
+  label: string;
+  unit: string;
+  axis: 'left' | 'right';
+  color: string;
+  digits: number;
+  hint?: string;
+  /** 图例里带「（当前店铺）」后缀，与 TikTok 一致 */
+  shopScoped?: boolean;
+}
+
+/** 概览 5 个指标，顺序与 TikTok 广告数据面板一致；axis 决定进左轴（金额）还是右轴（数量/倍数） */
+export const GMV_METRICS: GmvMetric[] = [
+  {
+    key: 'cost',
+    label: '成本',
+    unit: 'USD',
+    axis: 'left',
+    color: '#7c3aed',
+    digits: 2,
+    hint: '所选时间段内的广告花费',
+  },
+  {
+    key: 'onsite_roi2_shopping_sku',
+    label: 'SKU 订单数',
+    unit: '',
+    axis: 'right',
+    color: '#f59e0b',
+    digits: 0,
+    hint: '广告带来的 SKU 订单数',
+    shopScoped: true,
+  },
+  {
+    key: 'cost_per_onsite_roi2_shopping_sku',
+    label: '平均下单成本',
+    unit: 'USD',
+    axis: 'left',
+    color: '#16a34a',
+    digits: 2,
+    hint: '成本 ÷ SKU 订单数',
+  },
+  {
+    key: 'onsite_roi2_shopping_value',
+    label: '总收入',
+    unit: 'USD',
+    axis: 'left',
+    color: '#1677ff',
+    digits: 2,
+    hint: '广告带来的总收入',
+    shopScoped: true,
+  },
+  { key: 'onsite_roi2_shopping', label: 'ROI', unit: '', axis: 'right', color: '#eb2f96', digits: 2, hint: '总收入 ÷ 成本' },
+];
+
+export function gmvStatusMeta(status?: string) {
+  const s = String(status || '');
+  if (s === 'delivery_ok') return { color: 'success', label: '已生效' };
+  if (s === 'disable') return { color: 'default', label: '已暂停' };
+  if (!s) return { color: 'default', label: '—' };
+  return { color: 'warning', label: s };
+}
+
+/** 环比文案：与 TikTok 广告数据面板保持一致（接口的 compare 恒为上一等长周期） */
+export const GMV_COMPARE_LABEL = '较近 7 日';
+
+/** 曼谷时区的今天（YYYY-MM-DD）——必须与扩展侧 lib/gmvmax.js 同源，否则范围永远对不上 */
+export function todayInBangkok(): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Bangkok',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  })
+    .format(new Date())
+    .replace(/\//g, '-');
+}
+
+/** 时区只显示接口给的 UTC 偏移（如 UTC+07:00），不自己加国家名 */
+export function tzOffsetText(tz?: string): string {
+  if (!tz) return '';
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', { timeZone: tz, timeZoneName: 'longOffset' }).formatToParts(
+      new Date()
+    );
+    const raw = (parts.find((p) => p.type === 'timeZoneName') || {}).value || '';
+    return raw.replace('GMT', 'UTC') || 'UTC+00:00';
+  } catch {
+    return '';
+  }
+}
+
+/** 日期快捷项（今天 / 昨天 / 前天 / 近七天 / 近 30 天），两个日期选择器和抽屉共用 */
+export function gmvRangePresets(): Array<{ label: string; value: [any, any] }> {
+  const today = dayjs(todayInBangkok());
+  const d = (k: number) => today.subtract(k, 'day');
+  return [
+    { label: '今天', value: [today, today] },
+    { label: '昨天', value: [d(1), d(1)] },
+    { label: '前天', value: [d(2), d(2)] },
+    { label: '近七天', value: [d(6), today] },
+    { label: '近 30 天', value: [d(29), today] },
+  ];
+}
+
+/** 「数据分析」抽屉的默认区间：今天往前 33 天（TikTok 实测 2026-11-14 ~ 2026-12-16） */
+export function gmvDetailRange(): { start: string; end: string } {
+  const end = todayInBangkok();
+  const d = new Date(`${end}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - 32);
+  return { start: d.toISOString().slice(0, 10), end };
+}
+
+export interface GmvProduct {
+  id: string;
+  name: string;
+  picture: string;
+  status: string;
+  bidType: string;
+  roiTarget: string;
+  roiMode: string;
+  readiness: string;
+  readinessAdvice: number;
+  boostCount: number;
+  availableCreatives: number;
+  cost: number;
+  orders: number;
+  cpo: number;
+  revenue: number;
+  roi: number;
+}
+
+export interface GmvCampaignDetail {
+  ok?: boolean;
+  error?: string;
+  campaignId: string;
+  range: { start: string; end: string };
+  key?: string;
+  currency?: string;
+  timeZone?: string;
+  overview?: {
+    statistics: Record<string, any>;
+    compare: { metric: Record<string, any>; rate: Record<string, any> };
+    chart: { categories: string[]; series: Array<{ name: string; data: string[] }> };
+  };
+  ecomm?: {
+    statistics: Record<string, any>;
+    chart: { categories: string[]; series: Array<{ name: string; data: string[] }> };
+  } | null;
+  meta?: { createTime: number; name: string; budgetMode?: number; gmvRoiMode?: number } | null;
+  products?: { total: number; items: GmvProduct[]; error?: string };
+  at?: number;
+}
+
+export function shopGmvCampaign(shop: Shop | undefined | null): GmvCampaignDetail | null {
+  return snapPayload<GmvCampaignDetail>(shop, 'gmvmax.campaign.snapshot');
+}
+
 export function shopAds(shop: Shop) {
   const dash = shopDashboard(shop);
   if (dash && dash.ads) {
@@ -179,6 +395,7 @@ export function fmtCronLabel(expr?: string): string {
 
 export const COMMAND_LABELS: Record<string, string> = {
   refresh: '刷新店铺数据',
+  'gmvmax-fetch': '拉取 GMV Max 数据',
   'returns-ack': '售后标记已读',
   'report-now': '立即发送日报',
   'notify-test': '飞书测试消息',
@@ -186,6 +403,7 @@ export const COMMAND_LABELS: Record<string, string> = {
   'check-update': '检查版本更新',
   'set-config': '修改插件配置',
   'open-url': '在店铺浏览器打开页面',
+  'reload-extension': '重载本机插件',
 };
 
 export const COMMAND_STATUS: Record<string, { color: string; label: string }> = {

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Badge, Button, Select, Space, Tag, Tooltip, Typography, message } from 'antd';
+import { Badge, Button, Select, Space, Tooltip, Typography, message } from 'antd';
 import { ReloadOutlined, ShopOutlined, WarningOutlined } from '@ant-design/icons';
 import { useHub } from '@/context';
 import { timeAgo } from '@/utils';
@@ -34,12 +34,16 @@ export default function HeaderActions() {
     <Space size={8} wrap>
       {error ? (
         <Tooltip title={`中台服务连接失败：${error}`}>
-          <Tag color="red" icon={<WarningOutlined />}>连接异常</Tag>
+          <Space size={6}>
+            <WarningOutlined style={{ color: '#ff4d4f' }} />
+            <Text type="danger">连接异常</Text>
+          </Space>
         </Tooltip>
       ) : (
-        <Tooltip title="数据每 8 秒自动刷新">
-          <Tag icon={<Badge status="success" />}>{lastUpdated ? timeAgo(lastUpdated) : '同步中'}</Tag>
-        </Tooltip>
+        <Space size={6}>
+          <Badge status="success" />
+          <Text type="secondary">{lastUpdated ? timeAgo(lastUpdated) : '同步中'}</Text>
+        </Space>
       )}
       <Select
         value={selectedShopKey}

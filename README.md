@@ -4,7 +4,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Chrome-MV3-fe2c55?style=flat-square&logo=googlechrome&logoColor=white" alt="Chrome MV3" />
-  <img src="https://img.shields.io/badge/version-0.17.0-111827?style=flat-square" alt="version" />
+  <img src="https://img.shields.io/badge/version-0.18.0-111827?style=flat-square" alt="version" />
   <img src="https://img.shields.io/badge/backend-none-0ea5e9?style=flat-square" alt="no backend" />
   <img src="https://img.shields.io/badge/Feishu-Bot-3370ff?style=flat-square" alt="Feishu" />
   <img src="https://img.shields.io/badge/license-MIT-2fbf71?style=flat-square" alt="MIT" />
@@ -67,7 +67,7 @@ NOMO 把这些动作收进一个 Chrome 扩展里：
 | 📊 **店铺面板** | 客户消息、售后、今日广告、秒杀倒计时、未回复评价、妙手订单、余额、店铺任务 |
 | 🔔 **飞书通知** | 未读消息提醒、售后新增、评价交互卡片、可视化 Cron 日报 |
 | 🧾 **妙手 ERP** | 面单智能标注、全部申请运单号、移入待打单、订单 ID 快捷搜索、登录态保障 |
-| 🎯 **卖家后台** | 广告简洁模式、任务一键完成、返回顶部、达人二维码固定 |
+| 🎯 **卖家后台** | 任务一键完成、返回顶部、达人二维码固定 |
 | 🤝 **达人样品页** | 排序平铺、点击展开达人数据、骨架屏、指标可视化、站内看视频、扫码进主页 |
 | 🛍 **商品详情页** | 主图图库覆盖层：缩略图、左右切换、自动回到第一张 |
 | 🏪 **店铺识别** | 自动识别 seller_id / 店铺名 / 区域 / 广告账号 / BC，多浏览器互不干扰 |
@@ -208,7 +208,6 @@ NOMO 把这些动作收进一个 Chrome 扩展里：
 
 | 功能 | 说明 |
 | --- | --- |
-| **广告后台简洁模式** | 只保留主页概览、GMV Max 与账单；切换页面后仍然生效，顶部按钮可切回默认模式 |
 | **店铺任务一键完成** | 在 `/challenges/missions` 的「商品折扣 N 个」旁注入按钮，打开遮罩层选一个商品，自动「创建 → 等待 → 终止」直到完成数量 |
 | **联盟页返回顶部** | 滚动超过 300px 后右下角渐显红色回顶按钮，支持页面内部滚动容器 |
 | **达人详情二维码固定** | 达人详情页把悬浮才显示的 160×160 二维码固定到图标左侧，方便直接扫码 |
@@ -332,7 +331,7 @@ npm start
 
 中台页面包括：运营总览、经营分析、店铺管理、店铺详情、客户消息、售后工单、评价管理、广告投放、妙手 ERP、店铺任务、秒杀活动、飞书与日报、插件设置与事件流。顶部全局店铺选择器可切换「全部店铺 / 单店铺」，所有业务页自动按范围过滤；多币种经营数据分开呈现。
 
-> 中台只监听 `127.0.0.1`，数据保存在 `%APPDATA%\NOMO Hub\hub.db`；不启动中台时扩展照常工作，事件先留在本地 outbox 排队，待中台启动后自动补发。详见 [`hub/README.md`](hub/README.md)。
+> 中台默认监听 `0.0.0.0:17890`，安装版数据保存在用户所选安装目录下的 `data\hub.db`（便携版在 exe 同目录 `data\hub.db`）；同一局域网其他电脑的插件可在「插件设置 → 中台路由配置」或扩展设置页「本地中台路由」填写 `http://中台IP:17890` 互联。不启动中台时扩展照常工作，事件先留在本地 outbox 排队，待中台启动后自动补发。详见 [`hub/README.md`](hub/README.md)。
 
 ---
 
@@ -409,7 +408,7 @@ nomo/
 │  ├─ sidepanel.html              # 侧边栏
 │  ├─ settings.html / settings.js # 设置页 + 可视化 Cron
 │  ├─ content-chat.js             # 聊天页未读监听
-│  ├─ content-ads-ui.js           # 广告后台简洁模式 + 广告账号采集
+│  ├─ content-ads-ui.js           # 广告账号采集（adv_id / bc_id）
 │  ├─ content-erp.js              # 妙手面单 PDF 钩子（MAIN world）
 │  ├─ content-erp-batch.js        # 全部申请运单号 / 移入待打单
 │  ├─ content-erp-search.js       # 订单列表 SKU ID / 产品 ID 快捷搜索
@@ -476,10 +475,10 @@ nomo/
 
 - **无服务端**：没有自建 API、没有数据库、没有遥测；所有请求从当前浏览器发出。
 - **Cookie 不上传**：扩展只在本机使用登录态，不把 Cookie 发送到任何第三方。
-- **本地存储**：配置、快照、已读状态写入 `chrome.storage.local`；可选本地中台只把聚合数据写入本机 `%APPDATA%\NOMO Hub\hub.db`，仅监听 `127.0.0.1`，飞书 Webhook / App Secret 明文不会同步到中台。
+- **本地存储**：配置、快照、已读状态写入 `chrome.storage.local`；可选本地中台只把聚合数据写入本机安装目录下的 `data\hub.db`（随所选安装目录存放），仅监听 `127.0.0.1`，飞书 Webhook / App Secret 明文不会同步到中台。
 - **更新检查**：只请求 Gitee 上公开的 `docs/update.json`，不上传任何本地数据。
 - **飞书只收到消息内容**：客户消息、售后数量、评价卡片、日报由你配置的机器人接收。
-- **权限最小化**：`storage` / `alarms` / `tabs` / `sidePanel` / `scripting` / `cookies` / `notifications`，host 权限仅覆盖 TikTok、妙手、飞书、Gitee 更新清单、图片 CDN 与本机中台 `127.0.0.1:17890`。
+- **权限最小化**：`storage` / `alarms` / `tabs` / `sidePanel` / `scripting` / `cookies` / `notifications`，host 权限覆盖 TikTok、妙手、飞书、Gitee 更新清单、图片 CDN，以及用于连接用户自定义中台地址的 HTTP/HTTPS 主机（默认 `http://127.0.0.1:17890`，同一局域网其他电脑可配置为 `http://中台IP:17890`）。
 
 > **发布前请自查**：不要提交 `erp_cookies.json`、`*.db`、账号密码、飞书 Webhook、邮箱授权码等敏感信息；如果脚本里需要凭证，请改用环境变量或本地未跟踪文件。
 

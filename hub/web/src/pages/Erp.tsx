@@ -129,8 +129,7 @@ export default function Erp() {
 
   return (
     <PageContainer
-      title="妙手 ERP"
-      subTitle="订单状态队列与妙手页面增强开关，开关通过指令下发到对应店铺浏览器"
+      title={false}
       extra={<Button icon={<ReloadOutlined />} onClick={refreshScope} disabled={!scopedShops.length}>刷新 ERP 数据</Button>}
     >
       <Space direction="vertical" size={12} style={{ width: '100%' }}>

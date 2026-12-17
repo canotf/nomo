@@ -401,11 +401,20 @@
     return root;
   }
 
+  function syncDetailButtons() {
+    for (const btn of document.querySelectorAll('.tts-data-btn')) {
+      const open = ui.open.has(btn.dataset.handle || '');
+      btn.classList.toggle('is-open', open);
+      btn.title = open ? '收起达人详情' : '展开达人详情';
+    }
+  }
+
   function closeAllDetails() {
     for (const [, st] of ui.open) {
       if (st && st.detail) st.detail.remove();
     }
     ui.open.clear();
+    syncDetailButtons();
   }
 
   function findRow(handle) {
@@ -514,12 +523,14 @@
       const st = ui.open.get(handle);
       if (st.detail) st.detail.remove();
       ui.open.delete(handle);
+      syncDetailButtons();
       return;
     }
     const detail = makeDetail(handle);
     row.after(detail);
     const st = { detail, html: null };
     ui.open.set(handle, st);
+    syncDetailButtons();
     const body = detail.querySelector('td');
 
     await ensureMap();
@@ -562,6 +573,31 @@
     body.append(render(data, handle, row));
   }
 
+  function findApplyTextNode(root) {
+    try {
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+        acceptNode(node) {
+          return /条申请/.test(node.nodeValue || '') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+        },
+      });
+      return walker.nextNode();
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function placeDetailButton(btn, trigger) {
+    // 直接插到「N 条申请」文字节点前面，保证和文字在同一行、同一父容器里
+    const textNode = findApplyTextNode(trigger);
+    if (textNode && textNode.parentNode && btn.nextSibling !== textNode) {
+      textNode.parentNode.insertBefore(btn, textNode);
+      return;
+    }
+    if (!textNode && btn.parentNode !== trigger) {
+      trigger.insertBefore(btn, trigger.firstChild);
+    }
+  }
+
   function decorate() {
     if (!/\/affiliate\/sample\/sample-request/.test(location.pathname)) return;
     const names = [...document.querySelectorAll('div.text-body-m-medium.text-neutral-text1.text-overflow-single, div[data-e2e="afc4471a-9b2c-8882"]')];
@@ -571,21 +607,36 @@
       const row = n.closest('tr');
       if (!row) continue;
       row.dataset.handle = handle;
-      if (row.dataset.ttsDrop) continue;
-      // 用列表里「1 条申请 ⌄」的下拉作为触发点；不阻止页面自己的展开
       const cells = [...row.querySelectorAll('td')];
       const trigger = cells.find((td) => /条申请/.test(td.innerText || '')) || cells[cells.length - 2] || null;
       if (!trigger) continue;
-      row.dataset.ttsDrop = '1';
-      trigger.style.cursor = 'pointer';
-      trigger.addEventListener(
-        'click',
-        (e) => {
-          if (!ui.quickData) return;
-          toggle(row, handle).catch(() => {});
-        },
-        true
-      );
+
+      if (!ui.quickData) {
+        const old = row.querySelector('.tts-data-btn');
+        if (old) old.remove();
+        continue;
+      }
+
+      // 在「N 条申请」前面放独立的「详情」按钮；点它才展开达人详情，不再劫持页面下拉
+      let btn = row.querySelector('.tts-data-btn');
+      if (!btn) {
+        btn = el('button', 'tts-data-btn', '详情');
+        btn.type = 'button';
+        btn.addEventListener('mousedown', (e) => e.stopPropagation());
+        btn.addEventListener('mouseup', (e) => e.stopPropagation());
+        btn.addEventListener('pointerdown', (e) => e.stopPropagation());
+        btn.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const currentRow = btn.closest('tr');
+          const currentHandle = btn.dataset.handle || '';
+          if (!currentRow || !currentHandle) return;
+          toggle(currentRow, currentHandle).catch(() => {});
+        });
+      }
+      btn.dataset.handle = handle;
+      placeDetailButton(btn, trigger);
+      trigger.style.cursor = '';
     }
 
     // 页面重渲染后把已展开的行重新挂回去
@@ -598,6 +649,7 @@
         row.after(st.detail);
       }
     }
+    syncDetailButtons();
 
     decorateSort();
     decorateExpandTip();
@@ -714,8 +766,9 @@
   // 样式
   const style = document.createElement('style');
   style.textContent = `
-.tts-data-btn{margin-left:6px;padding:0 6px;height:20px;border-radius:4px;border:1px solid #ddd6fe;background:#f5f3ff;color:#7c3aed;font-size:12px;line-height:18px;cursor:pointer;font-family:inherit;flex:none;}
+.tts-data-btn{display:inline-flex;align-items:center;justify-content:center;margin-right:6px;padding:0 6px;height:20px;border-radius:4px;border:1px solid #ddd6fe;background:#f5f3ff;color:#7c3aed;font-size:12px;line-height:18px;cursor:pointer;font-family:inherit;flex:none;vertical-align:middle;}
 .tts-data-btn:hover{filter:brightness(1.03);}
+.tts-data-btn.is-open{background:#7c3aed;border-color:#7c3aed;color:#fff;}
 .tts-sort-bar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;}
 .tts-sort-label{font-size:12px;color:#8b93a7;}
 .tts-sort-tab{font-size:12px;line-height:1;font-family:inherit;padding:5px 9px;border-radius:6px;border:1px solid transparent;background:transparent;color:#4b5563;cursor:pointer;}

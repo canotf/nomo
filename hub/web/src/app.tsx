@@ -5,7 +5,9 @@ import zhCN from 'antd/locale/zh_CN';
 import dayjs from 'dayjs';
 import 'dayjs/locale/zh-cn';
 import {
+  AimOutlined,
   BellOutlined,
+  ClusterOutlined,
   DashboardOutlined,
   FlagOutlined,
   FundProjectionScreenOutlined,
@@ -20,6 +22,7 @@ import {
 } from '@ant-design/icons';
 import { HubProvider } from '@/context';
 import WorkspaceShell from '@/components/TopBar';
+import './global.css';
 
 dayjs.locale('zh-cn');
 
@@ -123,10 +126,12 @@ const MENU_ICONS: Record<string, React.ReactNode> = {
   '/overview': <DashboardOutlined />,
   '/analytics': <LineChartOutlined />,
   '/shops': <ShopOutlined />,
+  '/connected-shops': <ClusterOutlined />,
   '/chat': <MessageOutlined />,
   '/returns': <RollbackOutlined />,
   '/ratings': <StarOutlined />,
   '/ads': <FundProjectionScreenOutlined />,
+  '/gmvmax': <AimOutlined />,
   '/erp': <InboxOutlined />,
   '/missions': <FlagOutlined />,
   '/seckill': <ThunderboltOutlined />,

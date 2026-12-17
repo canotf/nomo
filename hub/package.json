@@ -1,7 +1,7 @@
 {
   "name": "nomo-hub",
   "productName": "NOMO Hub",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "description": "NOMO 本地数据中台（Electron 外壳 + 本地 HTTP/SQLite 服务 + Ant Design Pro 管理后台）",
   "author": "NOMO",
@@ -30,6 +30,7 @@
     "files": [
       "main.js",
       "server.js",
+      "gmvmax.js",
       "splash.html",
       "assets/**",
       "web/dist/**",
@@ -48,9 +49,10 @@
     },
     "nsis": {
       "artifactName": "NomoHub-${version}-setup.${ext}",
-      "oneClick": true,
+      "oneClick": false,
       "perMachine": false,
-      "allowElevation": false,
+      "allowElevation": true,
+      "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "NOMO 中台",

@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { Button, Col, Row, Space, Tag, Typography } from 'antd';
+import { Button, Col, Row, Space, Typography, message } from 'antd';
 import { ProCard, ProList, ProTable, PageContainer } from '@ant-design/pro-components';
 import {
   BellOutlined,
@@ -15,7 +15,7 @@ import {
 } from '@ant-design/icons';
 import { useNavigate } from '@umijs/max';
 import { useHub } from '@/context';
-import { fetchTrends } from '@/services/api';
+import { ackAlerts, fetchTrends } from '@/services/api';
 import { usePoll } from '@/hooks';
 import type { Shop } from '@/types';
 import {
@@ -39,8 +39,8 @@ import {
   SeverityTag,
   ShopCell,
   StatCard,
-  TrendChart,
 } from '@/components/common';
+import ComboChart from '@/components/ComboChart';
 
 const { Text } = Typography;
 
@@ -60,22 +60,63 @@ export default function Overview() {
         bucketMs: 30 * 60 * 1000,
       }),
     [selectedShopKey],
-    30000
+    0,
+    true,
+    ['ingest']
   );
 
-  const alertSeries = useMemo(() => {
+  // 待处理负载：堆叠柱（三项）+ 折线（每 30 分钟的合计）
+  const loadBuckets = useMemo(() => {
     const s = trends.data?.series || {};
-    return [
-      { name: '客户未读', color: '#ff4d4f', points: s['chat.unread'] || [] },
-      { name: '售后待处理', color: '#faad14', points: s['returns.merchant'] || [] },
-      { name: '待回复评价', color: '#7c3aed', points: s['ratings.unreplied'] || [] },
+    const keys: Array<[string, number[]]> = [
+      ['chat.unread', []],
+      ['returns.merchant', []],
+      ['ratings.unreplied', []],
     ];
+    const tsSet = new Set<number>();
+    keys.forEach(([k]) => (s[k] || []).forEach((p: any) => tsSet.add(Number(p.ts))));
+    const all = [...tsSet].sort((a, b) => a - b);
+    const val = (k: string, ts: number) => {
+      const p = (s[k] || []).find((x: any) => Number(x.ts) === ts);
+      return p ? Number(p.value) || 0 : 0;
+    };
+    const chat = all.map((ts) => val('chat.unread', ts));
+    const returns = all.map((ts) => val('returns.merchant', ts));
+    const ratings = all.map((ts) => val('ratings.unreplied', ts));
+    return {
+      cats: all.map((ts) =>
+        new Date(ts).toLocaleString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false })
+      ),
+      chat,
+      returns,
+      ratings,
+      total: all.map((_, i) => chat[i] + returns[i] + ratings[i]),
+    };
   }, [trends.data]);
 
-  const adsSeries = useMemo(() => {
+  // 广告花费：柱（每 30 分钟）+ 折线（24 小时累计，右轴）
+  const adsBuckets = useMemo(() => {
     const s = trends.data?.series || {};
-    return [{ name: '广告花费', color: '#1677ff', points: s['ads.cost'] || [] }];
+    const pts = (s['ads.cost'] || []).slice().sort((a: any, b: any) => Number(a.ts) - Number(b.ts));
+    let acc = 0;
+    return {
+      cats: pts.map((p: any) =>
+        new Date(Number(p.ts)).toLocaleString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false })
+      ),
+      cost: pts.map((p: any) => Number(p.value) || 0),
+      cum: pts.map((p: any) => (acc += Number(p.value) || 0)),
+    };
   }, [trends.data]);
+
+  const ack = async (keys: string[]) => {
+    if (!keys.length) return;
+    try {
+      await ackAlerts(keys);
+      await refresh();
+    } catch (e: any) {
+      message.error(`标记已读失败：${(e && e.message) || e}`);
+    }
+  };
 
   const highCount = alerts.filter((a) => a.severity === 'high').length;
   const byCurrency = totals?.ordersByCurrency || [];
@@ -194,14 +235,7 @@ export default function Overview() {
   ];
 
   return (
-    <PageContainer
-      title="运营总览"
-      subTitle={
-        selectedShop
-          ? `当前聚焦：${selectedShop.shop_name || selectedShop.seller_id} · 可在顶部切换回全部店铺`
-          : '聚合本机所有浏览器店铺的实时信号，优先处理高价值异常'
-      }
-    >
+    <PageContainer title={false}>
       <Space direction="vertical" size={12} style={{ width: '100%' }}>
         <KpiGrid>
           <StatCard
@@ -330,19 +364,32 @@ export default function Overview() {
                   需要关注
                 </Space>
               }
-              extra={<Tag color={highCount ? 'red' : 'default'}>{alerts.length} 项</Tag>}
+              extra={
+                <Space size={8}>
+                  <Text type="secondary">{alerts.length} 项</Text>
+                  <Button
+                    type="link"
+                    size="small"
+                    disabled={!alerts.length}
+                    onClick={() => ack(alerts.map((a) => a.key || '').filter(Boolean))}
+                    style={{ paddingInline: 0 }}
+                  >
+                    全部已读
+                  </Button>
+                </Space>
+              }
               bodyStyle={{ padding: '4px 8px' }}
               style={{ height: '100%' }}
             >
               {alerts.length ? (
                 <div style={{ maxHeight: 560, overflowY: 'auto' }}>
                   <ProList<any>
-                    rowKey={(a) => `${a.shopKey}-${a.type}-${a.title}`}
+                    rowKey={(a) => a.key || `${a.shopKey}-${a.type}-${a.title}`}
                     dataSource={alerts}
                     pagination={false}
                     split
-                    showActions={false}
                     onRow={(a) => ({
+                      style: { cursor: 'pointer' },
                       onClick: () => {
                         setSelectedShopKey(a.shopKey);
                         let path = '/overview';
@@ -372,6 +419,21 @@ export default function Overview() {
                           </Space>
                         ),
                       },
+                      actions: {
+                        render: (_: any, a: any) => [
+                          <Button
+                            key="read"
+                            type="link"
+                            size="small"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              ack([a.key].filter(Boolean));
+                            }}
+                          >
+                            已读
+                          </Button>,
+                        ],
+                      },
                     }}
                   />
                 </div>
@@ -387,10 +449,28 @@ export default function Overview() {
                 title="待处理负载趋势（24 小时）"
                 extra={<Text type="secondary" style={{ fontSize: 14 }}>{selectedShopKey ? '当前店铺' : '全部店铺'} · 按 30 分钟汇总</Text>}
               >
-                <TrendChart series={alertSeries} height={230} />
+                <ComboChart
+                  categories={loadBuckets.cats}
+                  bars={[
+                    { key: 'chat', label: '客户未读', color: '#ff4d4f', data: loadBuckets.chat },
+                    { key: 'returns', label: '售后待处理', color: '#faad14', data: loadBuckets.returns },
+                    { key: 'ratings', label: '待回复评价', color: '#7c3aed', data: loadBuckets.ratings },
+                  ]}
+                  lines={[{ key: 'total', label: '合计', color: '#1677ff', data: loadBuckets.total }]}
+                  height={230}
+                  formatValue={(v) => fmtNum(v, 0)}
+                />
               </ProCard>
-              <ProCard bordered title="广告花费趋势（24 小时）" extra={<Text type="secondary" style={{ fontSize: 14 }}>{selectedShopKey ? '当前店铺' : '全部店铺'}</Text>}>
-                <TrendChart series={adsSeries} height={230} formatValue={(v) => `$${fmtNum(v)}`} />
+              <ProCard bordered title="广告花费趋势（24 小时）" extra={<Text type="secondary" style={{ fontSize: 14 }}>{selectedShopKey ? '当前店铺' : '全部店铺'} · 柱为每 30 分钟花费，线为累计</Text>}>
+                <ComboChart
+                  categories={adsBuckets.cats}
+                  bars={[{ key: 'cost', label: '广告花费', color: '#1677ff', data: adsBuckets.cost }]}
+                  lines={[
+                    { key: 'cum', label: '累计花费', color: '#f59e0b', data: adsBuckets.cum, axis: 'right' },
+                  ]}
+                  height={230}
+                  formatValue={(v) => `$${fmtNum(v)}`}
+                />
               </ProCard>
             </Space>
           </Col>

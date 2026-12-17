@@ -311,8 +311,7 @@ export default function Shops() {
 
   return (
     <PageContainer
-      title="店铺管理"
-      subTitle={`共 ${shops.length} 家店铺 · ${shops.filter((s) => s.online).length} 家在线，可跨店筛选、排序与导出`}
+      title={false}
       extra={
         <Space>
           <Button icon={<ThunderboltOutlined />} onClick={() => runCommand({ all: true, type: 'refresh' })}>

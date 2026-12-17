@@ -27,7 +27,7 @@ function resultText(c: CommandRecord): string {
 
 export default function CommandTable({ shopKey, limit = 30 }: { shopKey?: string; limit?: number }) {
   const { shops } = useHub();
-  const poll = usePoll(() => fetchCommands({ shopKey, limit }), [shopKey, limit], 8000);
+  const poll = usePoll(() => fetchCommands({ shopKey, limit }), [shopKey, limit], 0, true, ['commands']);
   const shopMap = new Map(shops.map((s) => [s.shop_key, s]));
   const columns: any[] = [
     {
