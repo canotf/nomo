@@ -181,6 +181,27 @@
       ],
       "run_at": "document_idle",
       "all_frames": false
+    },
+    {
+      "matches": [
+        "https://seller.tiktokshopglobalselling.com/product/opportunity*"
+      ],
+      "js": [
+        "content-opportunity-main.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": false,
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://seller.tiktokshopglobalselling.com/product/opportunity*"
+      ],
+      "js": [
+        "content-opportunity.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": false
     }
   ],
   "web_accessible_resources": [

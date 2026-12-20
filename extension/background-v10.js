@@ -1176,6 +1176,39 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     return true;
   }
 
+  // 商机中心表格视图：一键翻译（后台请求免 CORS；只送商品标题等公开文本）
+  if (msg.type === 'opp-translate') {
+    (async () => {
+      try {
+        const texts = Array.isArray(msg.texts) ? msg.texts.slice(0, 50) : [];
+        const out = new Array(texts.length).fill('');
+        let idx = 0;
+        const worker = async () => {
+          while (idx < texts.length) {
+            const i = idx++;
+            const t = texts[i];
+            if (!t) continue;
+            try {
+              const u =
+                'https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=zh-CN&dt=t&q=' +
+                encodeURIComponent(String(t).slice(0, 500));
+              const r = await fetch(u);
+              const j = await r.json();
+              out[i] = ((j && j[0]) || []).map((seg) => (seg && seg[0]) || '').join('');
+            } catch (e) {
+              /* 单条失败保留空串 */
+            }
+          }
+        };
+        await Promise.all([worker(), worker(), worker(), worker(), worker()]);
+        sendResponse({ ok: true, texts: out });
+      } catch (e) {
+        sendResponse({ ok: false, error: String((e && e.message) || e) });
+      }
+    })();
+    return true;
+  }
+
   if (msg.type === 'hub-status') {
     getHubStatus()
       .then((r) => sendResponse({ ok: true, ...r }))

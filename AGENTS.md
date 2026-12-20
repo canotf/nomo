@@ -29,6 +29,18 @@
 - 「移入待打单」不要打开「更多」菜单；直接在 DOM 里找妙手原生的「移入待打单」按钮并 `click()`，勾选、校验、确认都沿用妙手页面。
 - 「全部申请运单号」仍按页面筛选条件分页取单，分批调用申请接口。
 
+## 商机中心表格视图（`/product/opportunity`）
+
+- `content-opportunity.js`：隐藏官方卡片流，改「表格 + 手动分页」；数据直连 `/api/v1/product/oc/seller_product_opportunity/seller/lead/list`（**免签名**，Cookie 即可调），请求由 `content-opportunity-main.js` 在 MAIN world 代发。
+- 列表请求体按官方实测：`{opportunity_type, tab_code_filter, use_like, sort_field, tab, page_number, page_size, traffic_source}`；「我的收藏」= `use_like:true`；「全部」= `opportunity_type_list:[3,2,4]` + `tab:'all'`。
+- 接口 `total_product_count` 上限 **500**、`page_size` 最大 100；数值多为格式化字符串（`"9,479"`、`"฿33,231"`）；货币字段名是 `curreny`（平台拼写错误）。
+- 官方口径对照：`search_volume`=搜索次数、`online_products`=在售商品、`l30d_sales_volume`=近30天销量；两列 GMV 对应 `gmv` / `gmv_l30d`；来源平台在 `external_platform` + `real_external_product_id`。
+- 「添加同款」优先模拟点击官方原生按钮（找不到再提示）；「一键翻译」走后台 `opp-translate`（Google 公共翻译接口，只送商品标题等公开文本）。
+- 开关：`oppTableView`（默认开 = 隐藏数据表格视图）。页面右上「开启隐藏数据」开关与设置页「商品机会表格视图」都能切换；**切换即刷新页面**，默认页面模式下右下角留小浮标可切回。翻译开关 `oppTranslate`，译文缓存 `oppTranslateCache`（Google 免费公开翻译接口，后台代发）。
+- **不做排序**：服务端 `sort_field` 枚举未知（实测只有 1 / 27），客户端排序只能排当前页没有意义，表头保持纯展示。
+- 布局：面板高度 = 视口高度（flex 纵向），工具栏 / meta 固定，表格区 `flex:1` 内部滚动，分页条钉在屏幕底部；点商品图弹灯箱看高清图（`high_resolution_pic_url`，点空白或 Esc 关闭）。
+- 脚本化测试：用 CDP `Extensions.loadUnpacked` 加载扩展（Chrome 需带 `--enable-unsafe-extension-debugging`）；**不要调 `chrome.runtime.reload()`**——会把 CDP 加载的扩展打成禁用态（SW 消失、内容脚本不注入），改完代码重启 Chrome 重载即可。
+
 ## 店铺广告 GMV Max（插件 → 中台）
 
 - 链路：`extension/lib/gmvmax.js` 用卖家后台 Cookie 调 `oec_ads/shopping/v1/oec/stat/post_overview_stat` + `post_campaign_list_v2` → `lib/hub.js` 的 `pushGmvMaxSnapshot` 上报 `gmvmax.snapshot` → `hub/server.js` 的 `SNAPSHOT_TYPES` → 中台 `/gmvmax` 页（`hub/web/src/pages/GmvMax.tsx`）。
