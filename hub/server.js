@@ -60,7 +60,8 @@ CREATE TABLE IF NOT EXISTS shops (
   shop_name     TEXT,
   region        TEXT,
   profile_label TEXT,
-  last_seen     INTEGER NOT NULL
+  last_seen     INTEGER NOT NULL,
+  first_seen    INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS events (
@@ -255,6 +256,13 @@ function migrateSchema() {
   ensureColumn('shops', 'profile_json', 'TEXT');
   ensureColumn('shops', 'last_ip', 'TEXT');
   ensureColumn('shops', 'is_local', 'INTEGER DEFAULT 0');
+  ensureColumn('shops', 'first_seen', 'INTEGER DEFAULT 0');
+  // 老库回填「首次接入时间」= 该店最早一条上报；没有事件就退回最后活跃时间。
+  // 列表按 first_seen 排序，避免店铺随每次上报互换位置
+  db.exec(`UPDATE shops SET first_seen = COALESCE(
+    (SELECT MIN(ts) FROM events WHERE events.shop_key = shops.shop_key),
+    last_seen
+  ) WHERE first_seen IS NULL OR first_seen = 0`);
 }
 
 /* ---------------- 设置 / 本机判断 ---------------- */
@@ -340,9 +348,9 @@ function upsertShop(shopKey, appId, sellerId, shop, seenAt) {
     `INSERT INTO shops (
        shop_key, app, seller_id, shop_name, region, profile_label, last_seen,
        shop_code, ads_account_id, ads_source, bc_id, managed, version, profile_json,
-       last_ip, is_local
+       last_ip, is_local, first_seen
      )
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(shop_key) DO UPDATE SET
        app           = excluded.app,
        seller_id     = COALESCE(NULLIF(excluded.seller_id, ''), shops.seller_id),
@@ -358,7 +366,8 @@ function upsertShop(shopKey, appId, sellerId, shop, seenAt) {
        version       = COALESCE(NULLIF(excluded.version, ''), shops.version),
        profile_json  = COALESCE(excluded.profile_json, shops.profile_json),
        last_ip       = COALESCE(NULLIF(excluded.last_ip, ''), shops.last_ip),
-       is_local      = excluded.is_local`
+       is_local      = excluded.is_local,
+       first_seen    = COALESCE(NULLIF(shops.first_seen, 0), excluded.first_seen)`
   ).run(
     shopKey,
     appId,
@@ -375,7 +384,8 @@ function upsertShop(shopKey, appId, sellerId, shop, seenAt) {
     s.version || null,
     s.profile || s.profileLabel ? JSON.stringify(s.profile || s) : null,
     s.lastIp || null,
-    s.isLocal ? 1 : 0
+    s.isLocal ? 1 : 0,
+    seenAt
   );
 }
 
@@ -520,7 +530,9 @@ function latestMetricsAll() {
 
 function listShops() {
   const now = nowMs();
-  const shops = db.prepare('SELECT * FROM shops ORDER BY last_seen DESC').all();
+  const shops = db
+    .prepare('SELECT * FROM shops ORDER BY COALESCE(NULLIF(first_seen, 0), last_seen) ASC, shop_key ASC')
+    .all();
   const snaps = latestSnapshots();
   const metrics = latestMetricsAll();
   return shops.map((s) => {
@@ -1359,7 +1371,7 @@ function serveIndex(res) {
     'content-type': 'text/html; charset=utf-8',
     'cache-control': 'no-store',
     'content-security-policy':
-      "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; worker-src 'self' blob:; child-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' http://127.0.0.1:* http://localhost:*",
+      "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; worker-src 'self' blob:; child-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' http://127.0.0.1:* http://localhost:*",
   });
   res.end(html);
 }

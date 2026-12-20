@@ -167,8 +167,8 @@ export default function GmvMax() {
 
   /* ---------------- 进页面 / 换区间时主动拉一次（不做定时轮询） ---------------- */
   const allKeys = scopedShops.map((s: Shop) => s.shop_key);
-  // /api/shops 按 last_seen 倒序返回，多店铺会随每次上报互换顺序；
-  // 签名必须用排序后的店铺集合，否则每次顺序变化都会重新下发一轮 gmvmax-fetch（死循环）
+  // /api/shops 按接入顺序（first_seen）稳定排序；签名仍用排序后的店铺集合，
+  // 不依赖返回顺序，避免顺序变化引发重新下发一轮 gmvmax-fetch（死循环）
   const sendSig = `${range.start}|${range.end}|${[...allKeys].sort().join(',')}|${retry}`;
   const sendRef = useRef('');
   const pollRef = useRef<number | null>(null);
