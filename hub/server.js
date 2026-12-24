@@ -8,6 +8,28 @@ const crypto = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 const { DatabaseSync } = require('node:sqlite');
 const { fetchGmvMax, fetchCampaignDetail, fetchProductDetail } = require('./gmvmax');
+const { SORT_FIELDS, ITEM_STATUS, fetchErpShops, fetchErpItems, fetchErpStatusCounts } = require('./erpitems');
+const {
+  ORDER_TABS,
+  fetchOrderPackages,
+  fetchOrderTabCounts,
+  fetchOrderTipMsgs,
+  fetchWaybillPdf,
+  applyTrackingNo,
+  moveWaitShipOrders,
+  recordWaybillPrint,
+  downloadWaybillFile,
+  annotateWaybillPdf,
+  shipOrders,
+  fetchWaybillPrintLogs,
+  shapePrintLogLines,
+  prepareForecast,
+  runForecast,
+  fetchBigBagsBySns,
+  fetchBigBagLabel,
+  searchBigBagList,
+  fetchBigBagCounts,
+} = require('./erporders');
 
 const DEFAULT_PORT = Number(process.env.NOMO_HUB_PORT || 17890);
 const DEFAULT_HOST = String(process.env.NOMO_HUB_HOST || '0.0.0.0');
@@ -60,7 +82,8 @@ CREATE TABLE IF NOT EXISTS shops (
   shop_name     TEXT,
   region        TEXT,
   profile_label TEXT,
-  last_seen     INTEGER NOT NULL
+  last_seen     INTEGER NOT NULL,
+  first_seen    INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS events (
@@ -103,6 +126,54 @@ CREATE TABLE IF NOT EXISTS alert_acks (
   acked_at  INTEGER NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS items (
+  item_id        TEXT PRIMARY KEY,
+  shop_key       TEXT NOT NULL DEFAULT '',
+  ms_shop_id     TEXT NOT NULL DEFAULT '',
+  platform_item_id TEXT NOT NULL DEFAULT '',
+  title          TEXT NOT NULL DEFAULT '',
+  pic_url        TEXT NOT NULL DEFAULT '',
+  currency       TEXT NOT NULL DEFAULT '',
+  original_price REAL NOT NULL DEFAULT 0,
+  stock          INTEGER NOT NULL DEFAULT 0,
+  sku_count      INTEGER NOT NULL DEFAULT 0,
+  sell_cnt       INTEGER NOT NULL DEFAULT 0,
+  status         TEXT NOT NULL DEFAULT '',
+  item_url       TEXT NOT NULL DEFAULT '',
+  breadcrumb     TEXT NOT NULL DEFAULT '',
+  gmt_create     TEXT NOT NULL DEFAULT '',
+  gmt_modified   TEXT NOT NULL DEFAULT '',
+  synced_at      INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_items_shop_key ON items (shop_key);
+CREATE INDEX IF NOT EXISTS idx_items_platform_id ON items (platform_item_id);
+CREATE INDEX IF NOT EXISTS idx_items_synced ON items (synced_at);
+
+CREATE TABLE IF NOT EXISTS orders (
+  package_id     TEXT PRIMARY KEY,
+  shop_key       TEXT NOT NULL DEFAULT '',
+  ms_shop_id     TEXT NOT NULL DEFAULT '',
+  app_package_no TEXT NOT NULL DEFAULT '',
+  platform_order_sn TEXT NOT NULL DEFAULT '',
+  status         TEXT NOT NULL DEFAULT '',
+  status_text    TEXT NOT NULL DEFAULT '',
+  logistics_no   TEXT NOT NULL DEFAULT '',
+  logistics_company TEXT NOT NULL DEFAULT '',
+  item_quantity  INTEGER NOT NULL DEFAULT 0,
+  order_amount   REAL NOT NULL DEFAULT 0,
+  pay_amount     REAL NOT NULL DEFAULT 0,
+  currency       TEXT NOT NULL DEFAULT '',
+  payment_method TEXT NOT NULL DEFAULT '',
+  consignee      TEXT NOT NULL DEFAULT '',
+  gmt_order_start TEXT NOT NULL DEFAULT '',
+  gmt_last_delivery TEXT NOT NULL DEFAULT '',
+  gmt_create     TEXT NOT NULL DEFAULT '',
+  synced_at      INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_orders_shop_key ON orders (shop_key);
+CREATE INDEX IF NOT EXISTS idx_orders_sn ON orders (platform_order_sn);
+CREATE INDEX IF NOT EXISTS idx_orders_synced ON orders (synced_at);
+
 CREATE TABLE IF NOT EXISTS settings (
   key        TEXT PRIMARY KEY,
   value      TEXT NOT NULL,
@@ -113,6 +184,21 @@ CREATE TABLE IF NOT EXISTS settings (
 const sseClients = new Set();
 // 插件上报的店铺 Cookie，仅保存在内存；中台直连 GMV Max 接口时使用，不写 SQLite / 日志
 const gmvAuth = new Map();
+// 妙手 ERP Cookie（账号级，一份即可查全部店铺产品）；同样仅内存
+const erpAuth = { cookie: '', at: 0 };
+
+// 新订单提醒：服务端轮询妙手消息提醒接口（checkRsyncOrderTipMsg），
+// 只保留近期记录在内存，通过 SSE 推送前端；不写库。
+const NEW_ORDER_TIPS_MAX = 50;
+const NEW_ORDER_TIP_SEEN_MAX = 500;
+const newOrderTips = [];
+const newOrderTipSeen = new Set();
+let newOrderTipSeq = 0;
+let newOrderTipBaselineDone = false;
+let newOrderTipPolling = false;
+let newOrderTipTimer = null;
+// 每次中台进程启动生成，前端据此识别中台重启（序号归零），避免漏掉重启后的首单
+const newOrderTipBootId = crypto.randomBytes(6).toString('hex');
 
 function sseSend(res, event, data) {
   try {
@@ -124,6 +210,85 @@ function sseSend(res, event, data) {
 
 function broadcastUpdate(reason) {
   for (const res of sseClients) sseSend(res, 'update', { reason, at: nowMs() });
+}
+
+function orderTipTimeMs(gmtCreate) {
+  const s = String(gmtCreate || '').trim().replace(' ', 'T');
+  if (!s) return 0;
+  const t = Date.parse(s);
+  return Number.isFinite(t) ? t : 0;
+}
+
+/** 记录新订单提醒：只提醒 source=new_order；minTime 之前的（启动前历史未读）只记为已见不推送 */
+function recordNewOrderTips(items, minTime = 0) {
+  for (const it of items || []) {
+    if (!it || it.source !== 'new_order') continue;
+    const id = String(it.orderTipMsgId || '');
+    if (!id || newOrderTipSeen.has(id)) continue;
+    newOrderTipSeen.add(id);
+    const at = orderTipTimeMs(it.gmtCreate);
+    if (minTime && at && at < minTime) continue;
+    const tip = {
+      seq: ++newOrderTipSeq,
+      id,
+      shopName: String(it.shopNick || it.platformShopName || '未知店铺'),
+      orderSn: String(it.platformOrderSn || ''),
+      gmtCreate: String(it.gmtCreate || ''),
+      siteName: String(it.siteName || ''),
+      platform: String(it.platformName || it.platform || ''),
+      detailUrl: String(it.platformOrderDetailUrl || ''),
+      at: at || nowMs(),
+    };
+    newOrderTips.push(tip);
+    if (newOrderTips.length > NEW_ORDER_TIPS_MAX) newOrderTips.shift();
+    for (const res of sseClients) sseSend(res, 'new-order-tip', tip);
+  }
+  if (newOrderTipSeen.size > NEW_ORDER_TIP_SEEN_MAX) {
+    const keep = [...newOrderTipSeen].slice(-Math.floor(NEW_ORDER_TIP_SEEN_MAX / 2));
+    newOrderTipSeen.clear();
+    keep.forEach((x) => newOrderTipSeen.add(x));
+  }
+}
+
+function orderTipPollMs() {
+  const v = Number(process.env.NOMO_ORDER_TIP_POLL_MS || 20000);
+  return Number.isFinite(v) ? Math.max(10000, v) : 20000;
+}
+
+async function pollNewOrderTips() {
+  if (newOrderTipPolling || !erpAuth.cookie) return;
+  newOrderTipPolling = true;
+  try {
+    const r = await fetchOrderTipMsgs(erpAuth, {});
+    if (!r.ok) return;
+    if (!newOrderTipBaselineDone) {
+      // 首次成功拉取：历史未读只记为已见；只有最近 2 分钟内的新订单才提醒
+      newOrderTipBaselineDone = true;
+      recordNewOrderTips(r.list, nowMs() - 2 * 60 * 1000);
+    } else {
+      recordNewOrderTips(r.list, 0);
+    }
+  } catch {
+    /* ignore */
+  } finally {
+    newOrderTipPolling = false;
+  }
+}
+
+function startNewOrderTipPoller() {
+  stopNewOrderTipPoller();
+  pollNewOrderTips();
+  newOrderTipTimer = setInterval(() => {
+    pollNewOrderTips();
+  }, orderTipPollMs());
+  newOrderTipTimer.unref?.();
+}
+
+function stopNewOrderTipPoller() {
+  if (newOrderTipTimer) {
+    clearInterval(newOrderTipTimer);
+    newOrderTipTimer = null;
+  }
 }
 
 function getPort() {
@@ -255,6 +420,24 @@ function migrateSchema() {
   ensureColumn('shops', 'profile_json', 'TEXT');
   ensureColumn('shops', 'last_ip', 'TEXT');
   ensureColumn('shops', 'is_local', 'INTEGER DEFAULT 0');
+  ensureColumn('shops', 'first_seen', 'INTEGER DEFAULT 0');
+  // 老库回填「首次接入时间」= 该店最早一条上报；没有事件就退回最后活跃时间。
+  // 列表按 first_seen 排序，避免店铺随每次上报互换位置
+  db.exec(`UPDATE shops SET first_seen = COALESCE(
+    (SELECT MIN(ts) FROM events WHERE events.shop_key = shops.shop_key),
+    last_seen
+  ) WHERE first_seen IS NULL OR first_seen = 0`);
+  // 订单本地库（妙手只负责同步，查询/筛选/排序/计数全走本地）
+  ensureColumn('orders', 'app_package_tab', "TEXT NOT NULL DEFAULT ''");
+  ensureColumn('orders', 'ship_type', "TEXT NOT NULL DEFAULT ''");
+  ensureColumn('orders', 'gmt_pay', "TEXT NOT NULL DEFAULT ''");
+  ensureColumn('orders', 'gmt_last_cancel', "TEXT NOT NULL DEFAULT ''");
+  ensureColumn('orders', 'gmt_print_waybill', "TEXT NOT NULL DEFAULT ''");
+  ensureColumn('orders', 'gmt_print_picking_list', "TEXT NOT NULL DEFAULT ''");
+  ensureColumn('orders', 'item_ids', "TEXT NOT NULL DEFAULT ''");
+  ensureColumn('orders', 'sku_ids', "TEXT NOT NULL DEFAULT ''");
+  ensureColumn('orders', 'payload', "TEXT NOT NULL DEFAULT ''");
+  db.exec('CREATE INDEX IF NOT EXISTS idx_orders_tab ON orders (app_package_tab)');
 }
 
 /* ---------------- 设置 / 本机判断 ---------------- */
@@ -340,9 +523,9 @@ function upsertShop(shopKey, appId, sellerId, shop, seenAt) {
     `INSERT INTO shops (
        shop_key, app, seller_id, shop_name, region, profile_label, last_seen,
        shop_code, ads_account_id, ads_source, bc_id, managed, version, profile_json,
-       last_ip, is_local
+       last_ip, is_local, first_seen
      )
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(shop_key) DO UPDATE SET
        app           = excluded.app,
        seller_id     = COALESCE(NULLIF(excluded.seller_id, ''), shops.seller_id),
@@ -358,7 +541,8 @@ function upsertShop(shopKey, appId, sellerId, shop, seenAt) {
        version       = COALESCE(NULLIF(excluded.version, ''), shops.version),
        profile_json  = COALESCE(excluded.profile_json, shops.profile_json),
        last_ip       = COALESCE(NULLIF(excluded.last_ip, ''), shops.last_ip),
-       is_local      = excluded.is_local`
+       is_local      = excluded.is_local,
+       first_seen    = COALESCE(NULLIF(shops.first_seen, 0), excluded.first_seen)`
   ).run(
     shopKey,
     appId,
@@ -375,7 +559,8 @@ function upsertShop(shopKey, appId, sellerId, shop, seenAt) {
     s.version || null,
     s.profile || s.profileLabel ? JSON.stringify(s.profile || s) : null,
     s.lastIp || null,
-    s.isLocal ? 1 : 0
+    s.isLocal ? 1 : 0,
+    seenAt
   );
 }
 
@@ -474,6 +659,24 @@ function ingest(input, meta = {}) {
 
 /* ---------------- 读取辅助 ---------------- */
 
+/** 中台面单标注开关：沿用意「面单智能标注」设置，所有店铺都关闭时才跳过（无配置时默认开） */
+function hubWaybillAnnotateEnabled() {
+  try {
+    const snaps = latestSnapshots();
+    let seen = false;
+    for (const shopSnaps of snaps.values()) {
+      const snap = shopSnaps && shopSnaps['settings.snapshot'];
+      const features = snap && snap.payload && snap.payload.erpFeatures;
+      if (!features || typeof features.annotate !== 'boolean') continue;
+      seen = true;
+      if (features.annotate) return true;
+    }
+    return !seen;
+  } catch (e) {
+    return true;
+  }
+}
+
 function latestSnapshots() {
   const placeholders = SNAPSHOT_TYPES.map(() => '?').join(',');
   const rows = db
@@ -520,7 +723,9 @@ function latestMetricsAll() {
 
 function listShops() {
   const now = nowMs();
-  const shops = db.prepare('SELECT * FROM shops ORDER BY last_seen DESC').all();
+  const shops = db
+    .prepare('SELECT * FROM shops ORDER BY COALESCE(NULLIF(first_seen, 0), last_seen) ASC, shop_key ASC')
+    .all();
   const snaps = latestSnapshots();
   const metrics = latestMetricsAll();
   return shops.map((s) => {
@@ -1359,7 +1564,7 @@ function serveIndex(res) {
     'content-type': 'text/html; charset=utf-8',
     'cache-control': 'no-store',
     'content-security-policy':
-      "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; worker-src 'self' blob:; child-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' http://127.0.0.1:* http://localhost:*",
+      "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; worker-src 'self' blob:; child-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' http://127.0.0.1:* http://localhost:*",
   });
   res.end(html);
 }
@@ -1494,6 +1699,132 @@ function gmvMaxMetrics(data) {
   const product = data && data.campaigns && data.campaigns.product;
   if (product) metrics['gmvmax.campaigns'] = (product.items || []).length;
   return metrics;
+}
+
+function saveItems(rows) {
+  // 妙手商品 upsert 存库（页面每次搜索顺带同步，形成可查的历史快照）
+  const now = nowMs();
+  const up = db.prepare(`
+    INSERT INTO items (item_id, shop_key, ms_shop_id, platform_item_id, title, pic_url, currency,
+      original_price, stock, sku_count, sell_cnt, status, item_url, breadcrumb,
+      gmt_create, gmt_modified, synced_at)
+    VALUES (@itemId, @shopKey, @msShopId, @platformItemId, @title, @picUrl, @currency,
+      @originalPrice, @stock, @skuCount, @sellCnt, @status, @itemUrl, @breadcrumb,
+      @gmtCreate, @gmtModified, @syncedAt)
+    ON CONFLICT(item_id) DO UPDATE SET
+      shop_key = excluded.shop_key, ms_shop_id = excluded.ms_shop_id,
+      platform_item_id = excluded.platform_item_id, title = excluded.title,
+      pic_url = excluded.pic_url, currency = excluded.currency,
+      original_price = excluded.original_price, stock = excluded.stock,
+      sku_count = excluded.sku_count, sell_cnt = excluded.sell_cnt,
+      status = excluded.status, item_url = excluded.item_url,
+      breadcrumb = excluded.breadcrumb, gmt_create = excluded.gmt_create,
+      gmt_modified = excluded.gmt_modified, synced_at = excluded.synced_at
+  `);
+  // sellerId → 我们的 shop_key（店铺匹配：妙手 platformShopId = TikTok sellerId）
+  const ours = db.prepare('SELECT shop_key, seller_id FROM shops').all();
+  const bySeller = new Map(ours.map((s) => [String(s.seller_id || ''), s.shop_key]));
+  db.exec('BEGIN');
+  try {
+    for (const r of rows) {
+      // node:sqlite 命名参数不允许多余字段，只传 SQL 里用到的
+      up.run({
+        itemId: r.itemId,
+        shopKey: bySeller.get(r.sellerId) || '',
+        msShopId: r.msShopId,
+        platformItemId: r.platformItemId,
+        title: r.title,
+        picUrl: r.picUrl,
+        currency: r.currency,
+        originalPrice: r.originalPrice,
+        stock: r.stock,
+        skuCount: r.skuCount,
+        sellCnt: r.sellCnt,
+        status: r.status,
+        itemUrl: r.itemUrl,
+        breadcrumb: r.breadcrumb,
+        gmtCreate: r.gmtCreate,
+        gmtModified: r.gmtModified,
+        syncedAt: now,
+      });
+    }
+    db.exec('COMMIT');
+  } catch (e) {
+    db.exec('ROLLBACK');
+    throw e;
+  }
+}
+
+/** 实时按筛选分页拉妙手订单（用于导出 / 全部申请运单号；最多 maxPages 页） */
+async function collectLiveOrders(filters, maxPages) {
+  const rows = [];
+  for (let p = 1; p <= maxPages; p++) {
+    const r = await fetchOrderPackages(erpAuth, {
+      tab: String(filters.tab || 'all'),
+      page: p,
+      pageSize: 200,
+      platformOrderSns: String(filters.orderSns || ''),
+      orderSnsRp: String(filters.orderSnsRp || 'ss'),
+      platformItemId: String(filters.platformItemId || ''),
+      itemIdRp: 'ss',
+      platformSkuId: String(filters.platformSkuId || ''),
+      shopIds: filters.shopId ? [String(filters.shopId)] : [],
+      gmtStartFrom: String(filters.gmtStartFrom || ''),
+      gmtStartTo: String(filters.gmtStartTo || ''),
+      sortType: String(filters.sortType || 'desc'),
+    }).catch(() => null);
+    if (!r || r.error || !r.rows.length) break;
+    rows.push(...r.rows);
+    if (rows.length >= (r.total || 0)) break;
+    await new Promise((res) => setTimeout(res, 300));
+  }
+  return rows;
+}
+function ordersCsv(rows) {
+  const esc = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+  const head = [
+    '包裹号', '订单号', '店铺', '站点', '状态', '产品', '数量', '币种', '订单金额', '优惠', '买家运费',
+    '平台佣金', '税费', '预估结算金额', '预估利润(CNY)', '收件人', '联系电话', '省州/邮编', '买家留言',
+    '发货方式', '物流方式', '跟踪号', '下单时间', '付款时间', '发货截止', '取消截止', '面单打印', '拣货单打印',
+  ];
+  const lines = [head.map(esc).join(',')];
+  for (const r of rows) {
+    lines.push(
+      [
+        r.appPackageNo,
+        r.platformOrderSn,
+        r.shopName,
+        r.siteName,
+        r.appPackageStatusText,
+        (r.items || []).map((it) => it.title).join(' | '),
+        r.itemQuantity,
+        r.currency,
+        r.orderAmount,
+        r.discountAmount,
+        r.buyerShippingFee,
+        r.commissionFee,
+        r.taxFee,
+        r.settleAmount,
+        r.profit,
+        r.consigneeName,
+        r.consigneePhone,
+        [r.consigneeState, r.consigneeZip].filter(Boolean).join('/'),
+        r.buyerMessage,
+        r.shippingMethod === '0' ? 'Drop-off' : r.shippingMethod === '1' ? 'Pick-up' : r.shippingMethod,
+        [r.deliveryOptionName, r.logisticsCompany].filter(Boolean).join(' '),
+        r.logisticsNo,
+        r.gmtOrderStart,
+        r.gmtPay,
+        r.gmtLastDelivery,
+        r.gmtLastCancel,
+        r.gmtPrintWaybill ? '已打印 ' + r.gmtPrintWaybill : '未打印',
+        r.gmtPrintPickingList ? '已打印 ' + r.gmtPrintPickingList : '未打印',
+      ]
+        .map(esc)
+        .join(',')
+    );
+  }
+  return '\ufeff' + lines.join('\r\n');
 }
 
 function saveDirectGmvEvent(shopKey, auth, type, payload, metrics) {
@@ -1803,6 +2134,7 @@ async function handle(req, res) {
         sellerId,
         adsAccountId: String(body.adsAccountId || prev.adsAccountId || ''),
         timeZone: String(body.timeZone || prev.timeZone || ''),
+        region: String(body.region || prev.region || ''),
         cookie,
         at: nowMs(),
       });
@@ -1870,7 +2202,468 @@ async function handle(req, res) {
     return send(res, 200, { ok: true, data });
   }
 
-  // 中台直接拉取单个广告计划的「数据分析」抽屉数据
+  /* ---------------- 妙手 ERP 店铺产品（Cookie 仅内存，直连 erp 接口，只读） ---------------- */
+
+  // 插件上报妙手 ERP Cookie（打开妙手页面时上报；账号级一份即可）
+  if (req.method === 'POST' && pathname === '/api/erp/auth') {
+    if (!writeTokenOk(req)) return send(res, 401, { ok: false, error: 'UNAUTHORIZED' });
+    try {
+      const body = (await readBody(req)) || {};
+      const cookie = String(body.cookie || '');
+      if (!cookie) return send(res, 400, { ok: false, error: 'NO_COOKIE' });
+      erpAuth.cookie = cookie;
+      erpAuth.at = nowMs();
+      return send(res, 200, { ok: true, at: erpAuth.at });
+    } catch (err) {
+      return send(res, 400, { ok: false, error: String(err.message || err) });
+    }
+  }
+
+  // 妙手绑定的 TikTok 店铺列表 + 与我们系统店铺的匹配（platformShopId = TikTok sellerId）
+  if (req.method === 'GET' && pathname === '/api/erp/shops') {
+    if (!writeTokenOk(req)) return send(res, 401, { ok: false, error: 'UNAUTHORIZED' });
+    if (!erpAuth.cookie) return send(res, 409, { ok: false, error: 'NO_AUTH' });
+    const r = await fetchErpShops(erpAuth).catch(() => ({ shops: [], error: 'FAILED' }));
+    if (r.error) return send(res, 200, { ok: false, error: r.error, shops: [] });
+    // 匹配我们系统的店铺（shops 表 seller_id = platformShopId）
+    const ours = db.prepare('SELECT shop_key, seller_id, shop_name FROM shops').all();
+    const bySeller = new Map(ours.map((s) => [String(s.seller_id || ''), s]));
+    const shops = r.shops.map((s) => ({
+      ...s,
+      shopKey: (bySeller.get(s.sellerId) || {}).shop_key || '',
+      ourShopName: (bySeller.get(s.sellerId) || {}).shop_name || '',
+    }));
+    return send(res, 200, { ok: true, shops, matched: shops.filter((s) => s.shopKey).length, at: nowMs() });
+  }
+
+  // 商品搜索（妙手实时接口）+ 同步存库
+  if (req.method === 'POST' && pathname === '/api/items/search') {
+    if (!writeTokenOk(req)) return send(res, 401, { ok: false, error: 'UNAUTHORIZED' });
+    let body = {};
+    try {
+      body = (await readBody(req)) || {};
+    } catch (err) {
+      return send(res, 400, { ok: false, error: String(err.message || err) });
+    }
+    if (!erpAuth.cookie) return send(res, 409, { ok: false, error: 'NO_AUTH' });
+    const opts = {
+      shopIds: Array.isArray(body.shopIds) ? body.shopIds.map(String) : [],
+      title: String(body.title || ''),
+      platformItemId: String(body.platformItemId || ''),
+      skuNum: String(body.skuNum || ''),
+      skuNumRp: String(body.skuNumRp || 'eq'),
+      sortField: String(body.sortField || ''),
+      sortType: String(body.sortType || ''),
+      status: String(body.status || 'onsale'),
+      page: Number(body.page) || 1,
+      pageSize: Number(body.pageSize) || 20,
+    };
+    const r = await fetchErpItems(erpAuth, opts).catch(() => ({ rows: [], total: 0, error: 'FAILED' }));
+    if (!r.error && r.rows.length) saveItems(r.rows);
+    return send(res, 200, {
+      ok: !r.error,
+      rows: r.rows || [],
+      total: r.total || 0,
+      page: opts.page,
+      error: r.error || '',
+      at: nowMs(),
+    });
+  }
+
+  // 各状态计数（Tab 用）
+  if (req.method === 'POST' && pathname === '/api/items/counts') {
+    if (!writeTokenOk(req)) return send(res, 401, { ok: false, error: 'UNAUTHORIZED' });
+    let body = {};
+    try {
+      body = (await readBody(req)) || {};
+    } catch (err) {
+      return send(res, 400, { ok: false, error: String(err.message || err) });
+    }
+    if (!erpAuth.cookie) return send(res, 409, { ok: false, error: 'NO_AUTH' });
+    const r = await fetchErpStatusCounts(erpAuth, {
+      shopIds: Array.isArray(body.shopIds) ? body.shopIds.map(String) : [],
+      title: String(body.title || ''),
+      platformItemId: String(body.platformItemId || ''),
+      skuNum: String(body.skuNum || ''),
+      skuNumRp: String(body.skuNumRp || 'eq'),
+    }).catch(() => ({ counts: {}, error: 'FAILED' }));
+    return send(res, 200, { ok: !r.error, counts: r.counts || {}, at: nowMs() });
+  }
+
+  /* ---------------- 妙手 ERP 订单处理（查询存库 + 显式动作） ---------------- */
+
+  // 订单包裹搜索（直连妙手实时查询；筛选/排序/分页由妙手接口完成）
+  if (req.method === 'POST' && pathname === '/api/orders/search') {
+    if (!writeTokenOk(req)) return send(res, 401, { ok: false, error: 'UNAUTHORIZED' });
+    let body = {};
+    try {
+      body = (await readBody(req)) || {};
+    } catch (err) {
+      return send(res, 400, { ok: false, error: String(err.message || err) });
+    }
+    if (!erpAuth.cookie) return send(res, 409, { ok: false, error: 'NO_AUTH' });
+    const filters = {
+      tab: String(body.tab || 'all'),
+      shopId: Array.isArray(body.shopIds) && body.shopIds.length ? String(body.shopIds[0]) : '',
+      orderSns: String(body.platformOrderSns || ''),
+      orderSnsRp: String(body.orderSnsRp || 'ss'),
+      platformItemId: String(body.platformItemId || ''),
+      platformSkuId: String(body.platformSkuId || ''),
+      shipType: String(body.shipType || ''),
+      gmtStartFrom: String(body.gmtStartFrom || ''),
+      gmtStartTo: String(body.gmtStartTo || ''),
+    };
+    const page = Number(body.page) || 1;
+    const r = await fetchOrderPackages(erpAuth, {
+      tab: filters.tab,
+      page,
+      pageSize: Number(body.pageSize) || 20,
+      platformOrderSns: filters.orderSns,
+      orderSnsRp: filters.orderSnsRp,
+      platformItemId: filters.platformItemId,
+      itemIdRp: 'ss',
+      platformSkuId: filters.platformSkuId,
+      shopIds: filters.shopId ? [filters.shopId] : [],
+      gmtStartFrom: filters.gmtStartFrom,
+      gmtStartTo: filters.gmtStartTo,
+      sortType: String(body.sortType || 'desc'),
+    }).catch(() => ({ rows: [], total: 0, error: 'FAILED' }));
+    // 发货方式：妙手无该筛选参数（实测被忽略），只能在返回行上过滤
+    let rows = r.rows || [];
+    if (filters.shipType) rows = rows.filter((x) => x.shipType === filters.shipType);
+    return send(res, 200, {
+      ok: !r.error,
+      rows,
+      total: r.total || 0,
+      page,
+      tabs: ORDER_TABS,
+      error: r.error || '',
+      at: nowMs(),
+    });
+  }
+
+  // 各状态 Tab 计数（妙手实时）
+  if (req.method === 'GET' && pathname === '/api/orders/counts') {
+    if (!writeTokenOk(req)) return send(res, 401, { ok: false, error: 'UNAUTHORIZED' });
+    if (!erpAuth.cookie) return send(res, 409, { ok: false, error: 'NO_AUTH' });
+    const r = await fetchOrderTabCounts(erpAuth).catch(() => ({ counts: {}, error: 'FAILED' }));
+    return send(res, 200, { ok: !r.error, counts: r.counts || {}, at: nowMs() });
+  }
+
+  // 新订单提醒（服务端轮询妙手提醒接口的近期结果；不传 since 只返回当前序号作为基线）
+  if (req.method === 'GET' && pathname === '/api/orders/new-tips') {
+    if (!writeTokenOk(req)) return send(res, 401, { ok: false, error: 'UNAUTHORIZED' });
+    const rawSince = url.searchParams.get('since');
+    const hasSince = rawSince != null && rawSince !== '';
+    const since = hasSince ? Number(rawSince) : NaN;
+    const tips =
+      hasSince && Number.isFinite(since) ? newOrderTips.filter((t) => t.seq > since) : [];
+    return send(res, 200, { ok: true, tips, seq: newOrderTipSeq, bootId: newOrderTipBootId, at: nowMs() });
+  }
+
+  // 获取面单 PDF（只读获取，绝不触发打印；调用方只做预览/下载）
+  if (req.method === 'POST' && pathname === '/api/orders/waybill') {
+    if (!writeTokenOk(req)) return send(res, 401, { ok: false, error: 'UNAUTHORIZED' });
+    let body = {};
+    try {
+      body = (await readBody(req)) || {};
+    } catch (err) {
+      return send(res, 400, { ok: false, error: String(err.message || err) });
+    }
+    if (!erpAuth.cookie) return send(res, 409, { ok: false, error: 'NO_AUTH' });
+    const ids = Array.isArray(body.packageIds) ? body.packageIds.map(String) : [];
+    const r = await fetchWaybillPdf(erpAuth, ids).catch(() => ({ ok: false, error: 'FAILED' }));
+    if (r.ok) {
+      // 记录「面单已打印」（官方绩效日志 printType=requestPrintWaybill → 妙手写 gmtPrintWaybill）；
+      // 页面随后重新查询即可见最新打印标记
+      const markIds = r.successIds && r.successIds.length ? r.successIds : ids;
+      await recordWaybillPrint(erpAuth, markIds).catch(() => {});
+    }
+    return send(res, 200, r);
+  }
+
+  // 面单文件代理（浏览器跨域带不了妙手 Cookie，由中台代取字节；前端用隐藏 iframe 吊起打印窗口）
+  // 带 ids 时顺手按插件同口径写入面单标注（多单/多件/样品/下单时间），失败回退原 PDF 不影响打印
+  if (req.method === 'GET' && pathname === '/api/orders/waybill-file') {
+    if (!erpAuth.cookie) return send(res, 409, { ok: false, error: 'NO_AUTH' });
+    const target = String(url.searchParams.get('url') || '');
+    const ids = String(url.searchParams.get('ids') || '')
+      .split(',')
+      .map((x) => x.trim())
+      .filter(Boolean);
+    const f = await downloadWaybillFile(erpAuth, target).catch(() => null);
+    if (!f) return send(res, 400, { ok: false, error: 'BAD_URL' });
+    let buf = f.buf;
+    const isPdf = /pdf/i.test(String(f.type || '')) || f.buf.slice(0, 5).toString() === '%PDF-';
+    if (ids.length && isPdf && hubWaybillAnnotateEnabled()) {
+      try {
+        const ann = await annotateWaybillPdf(erpAuth, buf, ids);
+        if (ann && ann.buf) buf = ann.buf;
+      } catch (e) {
+        console.warn('[NOMO] 面单标注失败，回退原 PDF：', String((e && e.message) || e));
+      }
+    }
+    res.writeHead(200, { 'content-type': f.type, 'content-length': buf.length });
+    return res.end(buf);
+  }
+
+  // 申请运单号（写操作，由页面用户显式点击确认后触发）
+  if (req.method === 'POST' && pathname === '/api/orders/apply-tracking') {
+    if (!writeTokenOk(req)) return send(res, 401, { ok: false, error: 'UNAUTHORIZED' });
+    let body = {};
+    try {
+      body = (await readBody(req)) || {};
+    } catch (err) {
+      return send(res, 400, { ok: false, error: String(err.message || err) });
+    }
+    if (!erpAuth.cookie) return send(res, 409, { ok: false, error: 'NO_AUTH' });
+    const ids = Array.isArray(body.packageIds) ? body.packageIds.map(String) : [];
+    const r = await applyTrackingNo(erpAuth, ids).catch(() => ({ ok: false, error: 'FAILED' }));
+    return send(res, 200, r);
+  }
+
+  // 导出当前筛选结果（CSV；实时分页拉妙手，上限 10 页 × 200）
+  if (req.method === 'POST' && pathname === '/api/orders/export') {
+    if (!writeTokenOk(req)) return send(res, 401, { ok: false, error: 'UNAUTHORIZED' });
+    let body = {};
+    try {
+      body = (await readBody(req)) || {};
+    } catch (err) {
+      return send(res, 400, { ok: false, error: String(err.message || err) });
+    }
+    if (!erpAuth.cookie) return send(res, 409, { ok: false, error: 'NO_AUTH' });
+    const filters = {
+      tab: String(body.tab || 'all'),
+      shopId: Array.isArray(body.shopIds) && body.shopIds.length ? String(body.shopIds[0]) : '',
+      orderSns: String(body.platformOrderSns || ''),
+      orderSnsRp: String(body.orderSnsRp || 'ss'),
+      platformItemId: String(body.platformItemId || ''),
+      platformSkuId: String(body.platformSkuId || ''),
+      shipType: String(body.shipType || ''),
+      gmtStartFrom: String(body.gmtStartFrom || ''),
+      gmtStartTo: String(body.gmtStartTo || ''),
+      sortType: String(body.sortType || 'desc'),
+    };
+    let rows = await collectLiveOrders(filters, 10);
+    if (filters.shipType) rows = rows.filter((x) => x.shipType === filters.shipType);
+    return send(res, 200, { ok: true, total: rows.length, csv: ordersCsv(rows) });
+  }
+
+  // 全部申请运单号：对当前筛选命中的订单实时分页收集后分批申请（写操作，页面显式确认后触发）
+  if (req.method === 'POST' && pathname === '/api/orders/apply-tracking-all') {
+    if (!writeTokenOk(req)) return send(res, 401, { ok: false, error: 'UNAUTHORIZED' });
+    let body = {};
+    try {
+      body = (await readBody(req)) || {};
+    } catch (err) {
+      return send(res, 400, { ok: false, error: String(err.message || err) });
+    }
+    if (!erpAuth.cookie) return send(res, 409, { ok: false, error: 'NO_AUTH' });
+    const filters = {
+      tab: String(body.tab || 'all'),
+      shopId: Array.isArray(body.shopIds) && body.shopIds.length ? String(body.shopIds[0]) : '',
+      orderSns: String(body.platformOrderSns || ''),
+      orderSnsRp: String(body.orderSnsRp || 'ss'),
+      platformItemId: String(body.platformItemId || ''),
+      platformSkuId: String(body.platformSkuId || ''),
+      gmtStartFrom: String(body.gmtStartFrom || ''),
+      gmtStartTo: String(body.gmtStartTo || ''),
+      sortType: String(body.sortType || 'desc'),
+    };
+    const rows = await collectLiveOrders(filters, 5);
+    const ids = rows
+      .filter((x) => !x.logisticsNo && !x.gmtApplyLogisticsNo) // 只申请还没运单号的
+      .map((x) => x.packageId)
+      .slice(0, 1000);
+    let applied = 0;
+    let failed = 0;
+    let message = '';
+    for (let i = 0; i < ids.length; i += 50) {
+      const batch = ids.slice(i, i + 50);
+      const r = await applyTrackingNo(erpAuth, batch).catch(() => ({ ok: false, error: 'FAILED' }));
+      if (r.ok) applied += batch.length;
+      else {
+        failed += batch.length;
+        if (!message) message = r.message || r.error || '';
+      }
+      await new Promise((res) => setTimeout(res, 300));
+    }
+    return send(res, 200, { ok: !failed, total: ids.length, applied, failed, message });
+  }
+
+  // 面单打印记录（官方接口；返回「第N次打印: 时间」按包裹 ID 分组）
+  if (req.method === 'POST' && pathname === '/api/orders/print-logs') {
+    if (!writeTokenOk(req)) return send(res, 401, { ok: false, error: 'UNAUTHORIZED' });
+    let body = {};
+    try {
+      body = (await readBody(req)) || {};
+    } catch (err) {
+      return send(res, 400, { ok: false, error: String(err.message || err) });
+    }
+    if (!erpAuth.cookie) return send(res, 409, { ok: false, error: 'NO_AUTH' });
+    const ids = Array.isArray(body.packageIds) ? body.packageIds.map(String) : [];
+    const raw = await fetchWaybillPrintLogs(erpAuth, ids).catch(() => null);
+    return send(res, 200, { ok: !!raw, lines: shapePrintLogLines(raw) });
+  }
+
+  // 发货（写操作；官方 /order/package/shipPackages，由页面用户显式确认后触发）
+  if (req.method === 'POST' && pathname === '/api/orders/ship') {
+    if (!writeTokenOk(req)) return send(res, 401, { ok: false, error: 'UNAUTHORIZED' });
+    let body = {};
+    try {
+      body = (await readBody(req)) || {};
+    } catch (err) {
+      return send(res, 400, { ok: false, error: String(err.message || err) });
+    }
+    if (!erpAuth.cookie) return send(res, 409, { ok: false, error: 'NO_AUTH' });
+    const ids = Array.isArray(body.packageIds) ? body.packageIds.map(String) : [];
+    const r = await shipOrders(erpAuth, ids).catch(() => ({ ok: false, error: 'FAILED' }));
+    return send(res, 200, r);
+  }
+
+  // 移入待打单（写操作；妙手无公开接口时回 NOT_SUPPORTED，由调用方给出指引）
+  if (req.method === 'POST' && pathname === '/api/orders/move-waitship') {
+    if (!writeTokenOk(req)) return send(res, 401, { ok: false, error: 'UNAUTHORIZED' });
+    let body = {};
+    try {
+      body = (await readBody(req)) || {};
+    } catch (err) {
+      return send(res, 400, { ok: false, error: String(err.message || err) });
+    }
+    if (!erpAuth.cookie) return send(res, 409, { ok: false, error: 'NO_AUTH' });
+    const ids = Array.isArray(body.packageIds) ? body.packageIds.map(String) : [];
+    const r = await moveWaitShipOrders(erpAuth, ids).catch(() => ({ ok: false, error: 'FAILED' }));
+    return send(res, 200, r);
+  }
+
+  // 发货预报（妙手「TikTok 发货预报」页；唯一一次机会，先 mode=check 零遗漏核对）
+  // mode=check 只核对不写数据；selected=仅勾选包裹；all=当前筛选跨页全量收集（不改 UI 每页数量）
+  if (req.method === 'POST' && pathname === '/api/orders/forecast') {
+    if (!writeTokenOk(req)) return send(res, 401, { ok: false, error: 'UNAUTHORIZED' });
+    let body = {};
+    try {
+      body = (await readBody(req)) || {};
+    } catch (err) {
+      return send(res, 400, { ok: false, error: String(err.message || err) });
+    }
+    if (!erpAuth.cookie) return send(res, 409, { ok: false, error: 'NO_AUTH' });
+    const mode = String(body.mode || 'selected');
+    const hasSelected = Array.isArray(body.packageIds) && body.packageIds.length > 0;
+    const collectAll = mode === 'all' || (mode === 'check' && body.all !== false && !hasSelected);
+    let ids = [];
+    if (collectAll) {
+      const f = {
+        tab: String(body.tab || 'shipSuccess'),
+        shopId: Array.isArray(body.shopIds) && body.shopIds.length ? String(body.shopIds[0]) : '',
+        orderSns: String(body.platformOrderSns || ''),
+        orderSnsRp: String(body.orderSnsRp || 'ss'),
+        platformItemId: String(body.platformItemId || ''),
+        platformSkuId: String(body.platformSkuId || ''),
+        gmtStartFrom: String(body.gmtStartFrom || ''),
+        gmtStartTo: String(body.gmtStartTo || ''),
+        sortType: String(body.sortType || 'desc'),
+      };
+      // 固定每页 200 跨页拉尽（不改变前端每页条数，按 total 校验零遗漏）
+      const seen = new Set();
+      let total = Infinity;
+      for (let p = 1; p <= 100; p++) {
+        const r = await fetchOrderPackages(erpAuth, { ...f, page: p, pageSize: 200, itemIdRp: 'ss' }).catch(() => null);
+        if (!r || r.error || !r.rows.length) {
+          return send(res, 400, { ok: false, error: 'COLLECT_FAILED', collected: seen.size, total });
+        }
+        if (p === 1) total = Number(r.total) || r.rows.length;
+        for (const row of r.rows) if (row.packageId) seen.add(row.packageId);
+        if (seen.size >= total || r.rows.length < 200) break;
+        await new Promise((x) => setTimeout(x, 200));
+      }
+      ids = [...seen];
+      if (ids.length < total) {
+        return send(res, 400, { ok: false, error: 'INCOMPLETE_COLLECT', collected: ids.length, total });
+      }
+    } else {
+      ids = [...new Set((Array.isArray(body.packageIds) ? body.packageIds : []).map(String).filter(Boolean))];
+    }
+    if (!ids.length) return send(res, 400, { ok: false, error: 'NO_IDS' });
+    if (mode === 'check') {
+      const pre = await prepareForecast(erpAuth, ids).catch(() => ({ ok: false, error: 'CHECK_FAILED' }));
+      return send(res, pre.ok ? 200 : 400, { ...pre, mode, at: nowMs() });
+    }
+    const r = await runForecast(erpAuth, ids).catch(() => ({ ok: false, error: 'FORECAST_FAILED' }));
+    return send(res, r.ok ? 200 : 400, { ...r, mode, at: nowMs() });
+  }
+
+  // 按大包单号查回大包数据（含包裹明细），按店铺分组返回
+  if (req.method === 'POST' && pathname === '/api/orders/big-bags') {
+    if (!writeTokenOk(req)) return send(res, 401, { ok: false, error: 'UNAUTHORIZED' });
+    let body = {};
+    try {
+      body = (await readBody(req)) || {};
+    } catch (err) {
+      return send(res, 400, { ok: false, error: String(err.message || err) });
+    }
+    if (!erpAuth.cookie) return send(res, 409, { ok: false, error: 'NO_AUTH' });
+    const sns = Array.isArray(body.bigBagSns) ? body.bigBagSns.map(String).filter(Boolean) : [];
+    const r = await fetchBigBagsBySns(erpAuth, sns).catch(() => ({ ok: false, bigBags: [], groups: [] }));
+    return send(res, 200, { ...r, at: nowMs() });
+  }
+
+  // 发货预报列表（妙手「TikTok 发货预报」页大包列表；支持状态 / 店铺 / 时间 / 文本筛选与分页）
+  if (req.method === 'POST' && pathname === '/api/orders/big-bag-list') {
+    if (!writeTokenOk(req)) return send(res, 401, { ok: false, error: 'UNAUTHORIZED' });
+    let body = {};
+    try {
+      body = (await readBody(req)) || {};
+    } catch (err) {
+      return send(res, 400, { ok: false, error: String(err.message || err) });
+    }
+    if (!erpAuth.cookie) return send(res, 409, { ok: false, error: 'NO_AUTH' });
+    const r = await searchBigBagList(erpAuth, {
+      page: Number(body.page) || 1,
+      pageSize: Math.min(200, Number(body.pageSize) || 20),
+      appStatus: String(body.appStatus || ''),
+      hasPrint: String(body.hasPrint || ''),
+      globalShopId: String(body.globalShopId || ''),
+      gmtType: String(body.gmtType || 'gmt_create'),
+      gmtFrom: String(body.gmtFrom || ''),
+      gmtTo: String(body.gmtTo || ''),
+      appBigBagSn: String(body.appBigBagSn || ''),
+      firstMileBundleId: String(body.firstMileBundleId || ''),
+      trackingNumber: String(body.trackingNumber || ''),
+      platformOrderSn: String(body.platformOrderSn || ''),
+      appPackageNo: String(body.appPackageNo || ''),
+      logisticsNo: String(body.logisticsNo || ''),
+      note: String(body.note || ''),
+      sites: Array.isArray(body.sites) ? body.sites.map(String).filter(Boolean) : [],
+      sortField: String(body.sortField || 'gmt_create'),
+      sortType: String(body.sortType || 'desc'),
+    }).catch(() => ({ ok: false, error: 'FAILED', rows: [], total: 0 }));
+    return send(res, r.ok ? 200 : 400, { ...r, at: nowMs() });
+  }
+
+  // 发货预报状态 / 店铺计数
+  if (req.method === 'GET' && pathname === '/api/orders/big-bag-counts') {
+    if (!writeTokenOk(req)) return send(res, 401, { ok: false, error: 'UNAUTHORIZED' });
+    if (!erpAuth.cookie) return send(res, 409, { ok: false, error: 'NO_AUTH' });
+    const r = await fetchBigBagCounts(erpAuth).catch(() => ({ ok: false, statusCounts: {}, total: 0, shopCounts: [] }));
+    return send(res, 200, { ...r, at: nowMs() });
+  }
+
+  // 大包交接单 PDF 字节代理（供内联展示 / 当前页打印；可重复测试获取，不消耗预报机会）
+  if (req.method === 'GET' && pathname === '/api/orders/big-bag-label') {
+    if (!erpAuth.cookie) return send(res, 409, { ok: false, error: 'NO_AUTH' });
+    const ids = String(url.searchParams.get('ids') || '').split(',').map((x) => x.trim()).filter(Boolean);
+    const waybillUrlMap = {};
+    for (const [k, v] of url.searchParams.entries()) {
+      if (k.startsWith('u_')) waybillUrlMap[k.slice(2)] = v;
+    }
+    const f = await fetchBigBagLabel(erpAuth, ids, waybillUrlMap).catch(() => null);
+    if (!f || !f.buf) return send(res, 400, { ok: false, error: 'BAD_BIG_BAG', errors: (f && f.errors) || [] });
+    res.writeHead(200, { 'content-type': f.type, 'content-length': f.buf.length });
+    return res.end(f.buf);
+  }
+
+  /* ---------------- 妙手 ERP 店铺产品（Cookie 仅内存，直连 erp 接口，只读） ---------------- */
+
   if (req.method === 'POST' && pathname === '/api/gmvmax/campaign') {
     if (!writeTokenOk(req)) return send(res, 401, { ok: false, error: 'UNAUTHORIZED' });
     let body = {};
@@ -1969,13 +2762,17 @@ function startServer({ dataDir, port: wantedPort } = {}) {
     });
 
     server.once('error', (err) => {
+      stopNewOrderTipPoller();
       server = null;
       closeDb();
       reject(err);
     });
 
     const listenHost = String(process.env.NOMO_HUB_HOST || DEFAULT_HOST);
-    server.listen(port, listenHost, () => resolve(getHubUrl()));
+    server.listen(port, listenHost, () => {
+      startNewOrderTipPoller();
+      resolve(getHubUrl());
+    });
   });
 }
 
@@ -1991,6 +2788,7 @@ function closeDb() {
 
 function stopServer() {
   return new Promise((resolve) => {
+    stopNewOrderTipPoller();
     for (const res of sseClients) {
       try {
         res.end();

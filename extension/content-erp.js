@@ -127,6 +127,22 @@
     return out;
   }
 
+  // ERP 接口偶发抖动会让标记数据缺失（面单看起来就是没标注），失败退避重试一次
+  async function fetchOk(url, init) {
+    let lastErr = null;
+    for (let i = 0; i < 2; i++) {
+      try {
+        const r = await fetch(url, init);
+        if (r.ok) return r;
+        lastErr = new Error('HTTP ' + r.status);
+      } catch (e) {
+        lastErr = e;
+      }
+      if (i === 0) await new Promise((x) => setTimeout(x, 600));
+    }
+    throw lastErr || new Error('FETCH_FAILED');
+  }
+
   function markerOf(skuCount, qty, orderTime, sample) {
     const label =
       skuCount >= 2 && qty > skuCount
@@ -179,7 +195,7 @@
       const body = new URLSearchParams();
       missing.forEach((id, i) => body.append(`opOrderPackageIds[${i}]`, id));
       body.append('printDownloadPerformanceLogId', '');
-      const r = await fetch(cacheBase, {
+      const r = await fetchOk(cacheBase, {
         method: 'POST',
         credentials: 'include',
         headers: { 'content-type': 'application/x-www-form-urlencoded' },
@@ -209,7 +225,7 @@
         body.append('page', '1');
         body.append('appPackageTab', tab);
         missing.forEach((id, i) => body.append(`opOrderPackageIds[${i}]`, id));
-        const r = await fetch(LIST_API, {
+        const r = await fetchOk(LIST_API, {
           method: 'POST',
           credentials: 'include',
           headers: { 'content-type': 'application/x-www-form-urlencoded' },

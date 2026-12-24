@@ -134,6 +134,12 @@ async function init() {
   $('sample-quick-data').addEventListener('change', (e) => {
     chrome.storage.local.set({ sampleQuickData: !!e.target.checked });
   });
+
+  // 商机中心：表格视图
+  $('opp-table-view').checked = st.oppTableView !== false;
+  $('opp-table-view').addEventListener('change', (e) => {
+    chrome.storage.local.set({ oppTableView: !!e.target.checked });
+  });
 }
 
 async function saveNotify() {

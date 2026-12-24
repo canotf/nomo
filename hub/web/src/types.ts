@@ -186,3 +186,124 @@ export interface ShopDetailResponse {
   commands: CommandRecord[];
   at: number;
 }
+
+/** ���ֵ��̲�Ʒ�����̲�Ʒ�б��� */
+export interface ItemRow {
+  itemId: string;
+  platformItemId: string;
+  msShopId: string;
+  sellerId: string;
+  shopName: string;
+  site: string;
+  title: string;
+  picUrl: string;
+  currency: string;
+  originalPrice: number;
+  stock: number;
+  skuCount: number;
+  sellCnt: number;
+  status: string;
+  itemUrl: string;
+  breadcrumb: string;
+  weight: number;
+  gmtCreate: string;
+  gmtModified: string;
+  gmtPlatformCreate: string;
+  gmtPlatformModified: string;
+}
+
+/** ���ְ󶨵��̣�platformShopId = TikTok sellerId��������ϵͳ����ƥ�䣩 */
+export interface ErpShop {
+  msShopId: string;
+  sellerId: string;
+  name: string;
+  site: string;
+  authStatus: string;
+  status: string;
+  itemTotal: number;
+  /** ƥ�䵽������ϵͳ�ĵ��̣���ƥ��Ϊ�գ� */
+  shopKey: string;
+  ourShopName: string;
+}
+
+/** ���ֶ������������������� */
+export interface OrderRow {
+  packageId: string;
+  msShopId: string;
+  appPackageNo: string;
+  platformPackageNo: string;
+  platformOrderSn: string;
+  appPackageStatus: string;
+  appPackageStatusText: string;
+  platformPackageStatus: string;
+  logisticsNo: string;
+  logisticsCompany: string;
+  fulfillmentType: string;
+  itemQuantity: number;
+  orderAmount: number;
+  payAmount: number;
+  currency: string;
+  paymentMethod: string;
+  isCod: boolean;
+  consigneeCountry: string;
+  consigneeState: string;
+  consigneeCity: string;
+  gmtOrderStart: string;
+  gmtLastDelivery: string;
+  gmtDelivery: string;
+  gmtCreate: string;
+  gmtModified: string;
+  detailUrl: string;
+  gmtPrintWaybill: string;
+  gmtPrintPickingList: string;  gmtApplyLogisticsNo: string;
+
+  shipType: string;
+  appPackageTab: string;
+  cnyOrderAmount: number;
+  discountAmount: number;
+  cnyDiscountAmount: number;
+  buyerShippingFee: number;
+  cnyBuyerShippingFee: number;
+  commissionFee: number;
+  cnyCommissionFee: number;
+  taxFee: number;
+  settleAmount: number;
+  cnySettleAmount: number;
+  profit: number;
+  exchangeRate: number;
+  consigneeName: string;
+  consigneePhone: string;
+  consigneeZip: string;
+  buyerMessage: string;
+  shippingMethod: string;
+  deliveryOptionName: string;
+  gmtPay: string;
+  gmtLastCancel: string;
+  shopName: string;
+  platformName: string;
+  siteName: string;
+  items: Array<{
+    platformItemId: string;
+    platformSkuId: string;
+    title: string;
+    skuSubName: string;
+    skuSubCnName?: string;
+    quantity: number;
+    price: number;
+    originalPrice: number;
+    picUrl: string;
+  }>;
+}
+
+/** 新订单提醒（中台服务端轮询妙手消息提醒接口） */
+export interface NewOrderTip {
+  seq: number;
+  id: string;
+  shopName: string;
+  orderSn: string;
+  gmtCreate: string;
+  siteName: string;
+  platform: string;
+  detailUrl: string;
+  at: number;
+}

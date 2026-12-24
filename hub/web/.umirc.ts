@@ -30,6 +30,8 @@ export default defineConfig({
     { path: '/returns', name: '售后工单', icon: 'RollbackOutlined', component: './Returns' },
     { path: '/ratings', name: '评价管理', icon: 'StarOutlined', component: './Ratings' },
     { path: '/ads', name: '广告投放', icon: 'FundProjectionScreenOutlined', component: './Ads' },
+    { path: '/items', name: '商品列表', icon: 'AppstoreOutlined', component: './Items' },
+    { path: '/orders', name: '订单处理', icon: 'ShoppingCartOutlined', component: './Orders' },
     { path: '/gmvmax', name: 'GMV Max', icon: 'AimOutlined', component: './GmvMax' },
     { path: '/erp', name: '妙手 ERP', icon: 'InboxOutlined', component: './Erp' },
     { path: '/missions', name: '店铺任务', icon: 'FlagOutlined', component: './Missions' },

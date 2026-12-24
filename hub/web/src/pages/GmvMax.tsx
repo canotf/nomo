@@ -20,12 +20,13 @@ import {
   regionLabel,
   shopGmvMax,
   shopName,
+  shopWallet,
   todayInBangkok,
   tzOffsetText,
 } from '@/utils';
 import type { Shop } from '@/types';
 
-const { Text, Paragraph } = Typography;
+const { Text } = Typography;
 
 type Range = { start: string; end: string };
 type CampaignRow = GmvCampaign & { shopKey: string; shopLabel: string };
@@ -167,8 +168,8 @@ export default function GmvMax() {
 
   /* ---------------- 进页面 / 换区间时主动拉一次（不做定时轮询） ---------------- */
   const allKeys = scopedShops.map((s: Shop) => s.shop_key);
-  // /api/shops 按 last_seen 倒序返回，多店铺会随每次上报互换顺序；
-  // 签名必须用排序后的店铺集合，否则每次顺序变化都会重新下发一轮 gmvmax-fetch（死循环）
+  // /api/shops 按接入顺序（first_seen）稳定排序；签名仍用排序后的店铺集合，
+  // 不依赖返回顺序，避免顺序变化引发重新下发一轮 gmvmax-fetch（死循环）
   const sendSig = `${range.start}|${range.end}|${[...allKeys].sort().join(',')}|${retry}`;
   const sendRef = useRef('');
   const pollRef = useRef<number | null>(null);
@@ -862,17 +863,37 @@ export default function GmvMax() {
             </div>
           </div>
 
-          {/* 选中店铺的信息条（对应 TikTok 的账号名 + 主要账号） */}
+          {/* 选中店铺的信息条（对应 TikTok 的账号名 + 主要账号 + 余额） */}
           {activeShopObj ? (
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px 0 4px' }}>
               <GmvShopDisplay shop={activeShopObj} size={28} />
               <Link to={`/shops/${encodeURIComponent(activeShopObj.shop_key)}`}>店铺详情</Link>
+              <Tooltip title="广告账户现金余额，由店铺浏览器插件随上报同步">
+                <span style={{ display: 'inline-flex', alignItems: 'baseline', gap: 6 }}>
+                  <Text type="secondary" style={{ fontSize: 13 }}>广告余额</Text>
+                  {shopWallet(activeShopObj) ? (
+                    <Text strong style={{ fontSize: 14 }}>{shopWallet(activeShopObj)}</Text>
+                  ) : (
+                    <Text type="secondary" style={{ fontSize: 13 }}>未上报</Text>
+                  )}
+                </span>
+              </Tooltip>
             </div>
           ) : (
-            <div style={{ padding: '12px 0 4px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '12px 0 4px', flexWrap: 'wrap' }}>
               <Text type="secondary" style={{ fontSize: 14 }}>
                 共 {scopedShops.length} 家店铺 · 当前汇总 {readyRows.length} 家
               </Text>
+              {scopedShops.map((s: Shop) => (
+                <span key={s.shop_key} style={{ display: 'inline-flex', alignItems: 'baseline', gap: 4 }}>
+                  <Text type="secondary" style={{ fontSize: 13 }}>{shopName(s)}</Text>
+                  {shopWallet(s) ? (
+                    <Text strong style={{ fontSize: 13 }}>{shopWallet(s)}</Text>
+                  ) : (
+                    <Text type="secondary" style={{ fontSize: 13 }}>未上报</Text>
+                  )}
+                </span>
+              ))}
             </div>
           )}
         </ProCard>
@@ -1069,11 +1090,6 @@ export default function GmvMax() {
             />
           </LoadingOverlay>
         </ProCard>
-
-        <Paragraph type="secondary" style={{ fontSize: 13, marginBottom: 0 }}>
-          数据来源：商家中心 oec_ads 接口（post_overview_stat / post_campaign_list_v2 / post_product_list_v2 /
-          post_creative_list_v2），由各店铺浏览器中的 NOMO 插件使用本机 Cookie 直连读取后上报，中台不保存任何登录态。
-        </Paragraph>
       </Space>
 
       <CampaignDrawer

@@ -1,3 +1,5 @@
+import type { NewOrderTip } from '@/types';
+
 export interface HubEventNotice {
   reason: string;
   reasons: string[];
@@ -5,6 +7,7 @@ export interface HubEventNotice {
 }
 
 const listeners = new Set<(evt: HubEventNotice) => void>();
+const tipListeners = new Set<(tip: NewOrderTip) => void>();
 let source: EventSource | null = null;
 let notifyTimer: ReturnType<typeof setTimeout> | null = null;
 let pendingReasons = new Set<string>();
@@ -51,6 +54,22 @@ function ensureSource() {
     }
     scheduleNotify(reason, at);
   });
+  source.addEventListener('new-order-tip', (ev: any) => {
+    let tip: NewOrderTip | null = null;
+    try {
+      tip = JSON.parse(ev.data || '{}');
+    } catch {
+      tip = null;
+    }
+    if (!tip) return;
+    tipListeners.forEach((fn) => {
+      try {
+        fn(tip);
+      } catch {
+        /* ignore */
+      }
+    });
+  });
 }
 
 export function subscribeHubEvents(fn: (evt: HubEventNotice) => void): () => void {
@@ -58,5 +77,13 @@ export function subscribeHubEvents(fn: (evt: HubEventNotice) => void): () => voi
   ensureSource();
   return () => {
     listeners.delete(fn);
+  };
+}
+
+export function subscribeNewOrderTips(fn: (tip: NewOrderTip) => void): () => void {
+  tipListeners.add(fn);
+  ensureSource();
+  return () => {
+    tipListeners.delete(fn);
   };
 }

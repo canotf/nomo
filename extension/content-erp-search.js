@@ -293,7 +293,9 @@
       skuInput ? '1' : '0',
       productInput ? '1' : '0',
     ].join('#');
-    if (row.dataset.nomoIdSig === sig) return;
+    // 妙手局部重渲染会把注入的链接洗掉（文本不变、签名相同），必须确认装饰还在才允许跳过
+    const hasDeco = !!row.querySelector(`.${CLS_LINK},.${CLS_HINT},.${CLS_WRAP}`);
+    if (row.dataset.nomoIdSig === sig && hasDeco) return;
 
     removeDecorations(row);
     row.dataset.nomoIdSig = sig;
@@ -470,17 +472,10 @@
     }
 
     const bar = findBatchBar();
-    if (!bar) {
-      if (wrap) wrap.remove();
-      return;
-    }
+    if (!bar) return; // 页面重渲染中，保留现状等下一轮
 
     const search = findOriginalSearchButton();
     const reset = findOriginalResetButton(search);
-    if (!search && !reset) {
-      if (wrap) wrap.remove();
-      return;
-    }
 
     ensureQuickStyle();
     if (!wrap) {
@@ -488,6 +483,8 @@
       wrap.id = 'nomo-quick-actions';
     }
     if (wrap.parentElement !== bar) bar.appendChild(wrap);
+    // 找不到原生按钮时先隐藏、不销毁（下一轮找到再显示），避免闪烁和丢失
+    wrap.style.display = search || reset ? '' : 'none';
 
     let qs = document.getElementById('nomo-quick-search');
     let qr = document.getElementById('nomo-quick-reset');

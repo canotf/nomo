@@ -208,7 +208,7 @@ export default function GmvChart({
                   x={pad.left + xOf(i)}
                   y={Math.max(pad.top - 2, yOf(v, s.axis) - 8)}
                   textAnchor="middle"
-                  fontSize={11}
+                  fontSize={12}
                   fill={s.color}
                   opacity={0.9}
                 >

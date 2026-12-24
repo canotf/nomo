@@ -1,4 +1,5 @@
 // 样品页「达人数据」：在达人所在行后面展开一行，展示销量/合作指标/视频/直播/粉丝和 3 个电商视频
+// 只在「待审核」列表生效：其他 Tab 不放「详情」按钮、不展开面板，原生「全部展开/收起」保持可用
 (() => {
   if (window.__ttsSampleDetail) return;
   window.__ttsSampleDetail = true;
@@ -12,6 +13,7 @@
     seq: 0,
     pending: new Map(),
     quickData: true,
+    pendingTab: false,
     sorting: false,
   };
 
@@ -421,7 +423,7 @@
     const names = [...document.querySelectorAll('div.text-body-m-medium.text-neutral-text1.text-overflow-single, div[data-e2e="afc4471a-9b2c-8882"]')];
     for (const n of names) {
       if ((n.textContent || '').trim() === handle) {
-        const r = n.closest('tr');
+        const r = n.closest('tr, [role="row"]');
         if (r) return r;
       }
     }
@@ -598,13 +600,37 @@
     }
   }
 
+  // 行是否处于「待审核」语境：状态标签为「待审核」或格里有「N 条申请」
+  function isPendingRow(row) {
+    return /待审核|条申请/.test(String((row && row.innerText) || ''));
+  }
+
   function decorate() {
     if (!/\/affiliate\/sample\/sample-request/.test(location.pathname)) return;
     const names = [...document.querySelectorAll('div.text-body-m-medium.text-neutral-text1.text-overflow-single, div[data-e2e="afc4471a-9b2c-8882"]')];
+    const rows = [];
+    for (const n of names) {
+      const row = n.closest('tr, [role="row"]');
+      if (row && !rows.includes(row)) rows.push(row);
+    }
+    // 只有整张列表都处于待审核语境（即「待审核」Tab）才启用达人详情；
+    // 全部/待发货/已发货 等 Tab 一概不放按钮，已展开的面板也收起。
+    // 行还没渲染出来时保持上一次判定，避免加载中误判把装饰全拆掉
+    if (rows.length) ui.pendingTab = rows.every(isPendingRow);
+    if (!ui.pendingTab) {
+      for (const row of rows) {
+        const old = row.querySelector('.tts-data-btn');
+        if (old) old.remove();
+      }
+      closeAllDetails();
+      decorateSort();
+      decorateExpandTip();
+      return;
+    }
     for (const n of names) {
       const handle = (n.textContent || '').trim();
       if (!handle || handle.length > 60) continue;
-      const row = n.closest('tr');
+      const row = n.closest('tr, [role="row"]');
       if (!row) continue;
       row.dataset.handle = handle;
       const cells = [...row.querySelectorAll('td')];
@@ -628,7 +654,7 @@
         btn.addEventListener('click', (e) => {
           e.preventDefault();
           e.stopPropagation();
-          const currentRow = btn.closest('tr');
+          const currentRow = btn.closest('tr, [role="row"]');
           const currentHandle = btn.dataset.handle || '';
           if (!currentRow || !currentHandle) return;
           toggle(currentRow, currentHandle).catch(() => {});
@@ -639,10 +665,14 @@
       trigger.style.cursor = '';
     }
 
-    // 页面重渲染后把已展开的行重新挂回去
+    // 页面重渲染后把已展开的行重新挂回去；行上没有「详情」按钮（离开待审核/被筛选掉）就收起
     for (const [handle, st] of ui.open) {
       const row = findRow(handle);
-      if (!row) continue;
+      if (!row || !row.querySelector('.tts-data-btn')) {
+        if (st.detail) st.detail.remove();
+        ui.open.delete(handle);
+        continue;
+      }
       if (!st.detail.isConnected) {
         row.after(st.detail);
       } else if (st.detail.previousElementSibling !== row) {
@@ -711,13 +741,25 @@
     }
   }
 
-  function decorateSort() {
+  function sortHead() {
     const head = document.querySelector('div[data-e2e="sample-request-table-header-left"]');
+    if (head && head.isConnected) return head;
+    // 兜底：按原生「排序依据」标签定位所在行（排除我们自己加的平铺条）
+    const label = [...document.querySelectorAll('div,span')]
+      .filter((d) => !d.closest('.tts-sort-bar'))
+      .find((d) => /^排序依据/.test(String(d.textContent || '').trim()) && String(d.textContent || '').trim().length < 12);
+    return label ? label.closest('div.flex.items-center.whitespace-nowrap') || label.parentElement : null;
+  }
+
+  function decorateSort() {
+    const head = sortHead();
     if (!head) return;
     // 隐藏原生「排序依据：<下拉>」
     let nativeBox = head.querySelector('div[data-e2e="b64c6215-6a0c-34c1"]');
     if (!nativeBox) {
-      const label = [...head.querySelectorAll('div')].find((d) => /^排序依据/.test(String(d.textContent || '').trim()) && String(d.textContent || '').trim().length < 12);
+      const label = [...head.querySelectorAll('div')]
+        .filter((d) => !d.closest('.tts-sort-bar'))
+        .find((d) => /^排序依据/.test(String(d.textContent || '').trim()) && String(d.textContent || '').trim().length < 12);
       nativeBox = label ? label.closest('div.flex.items-center.whitespace-nowrap') || label.parentElement : null;
     }
     if (nativeBox && nativeBox.style.display !== 'none') nativeBox.style.display = 'none';
@@ -747,11 +789,15 @@
 
   /* ---------- 右侧「全部展开」→ 快显达人数据提示 ---------- */
   function decorateExpandTip() {
-    const row = document.querySelector('div[data-e2e="cce5d42a-f79f-4ed8"]');
+    // 优先按「全部展开/收起」按钮文案定位（官方 e2e 哈希会随版本变；按钮被隐藏后仍在 DOM 里）
+    let btn = [...document.querySelectorAll('button')].find((b) => /^全部(展开|收起)$/.test(String(b.textContent || '').trim()));
+    let row = btn ? btn.parentElement : null;
+    if (!row) row = document.querySelector('div[data-e2e="cce5d42a-f79f-4ed8"]') || null;
     if (!row) return;
-    const btn = [...row.querySelectorAll('button')].find((b) => /^全部(展开|收起)$/.test(String(b.textContent || '').trim()));
+    if (!btn) btn = [...row.querySelectorAll('button')].find((b) => /^全部(展开|收起)$/.test(String(b.textContent || '').trim()));
     let tip = row.querySelector('.tts-quick-tip');
-    if (ui.quickData) {
+    // 只有快显开关开着且处于「待审核」Tab 才替换原生按钮；其他 Tab 还原原生「全部展开/收起」
+    if (ui.quickData && ui.pendingTab) {
       if (btn) btn.style.display = 'none';
       if (!tip) {
         tip = el('div', 'tts-quick-tip', '您已开启快显达人数据');

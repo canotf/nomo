@@ -17,7 +17,7 @@ import {
   tzOffsetText,
 } from '@/utils';
 
-const { Text, Paragraph } = Typography;
+const { Text } = Typography;
 
 interface ProductCreative {
   id: string;
@@ -700,10 +700,6 @@ export default function ProductDetailModal({
               />
             </LoadingOverlay>
           </div>
-
-          <Paragraph type="secondary" style={{ fontSize: 13, marginBottom: 0 }}>
-            数据来源：post_overview_stat / post_creative_list_v2，由中台使用插件同步的 Cookie 直连读取。
-          </Paragraph>
         </Space>
       ) : null}
       <Modal

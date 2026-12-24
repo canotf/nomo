@@ -1,7 +1,7 @@
 {
   "name": "nomo-hub",
   "productName": "NOMO Hub",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "description": "NOMO 本地数据中台（Electron 外壳 + 本地 HTTP/SQLite 服务 + Ant Design Pro 管理后台）",
   "author": "NOMO",
@@ -31,6 +31,8 @@
       "main.js",
       "server.js",
       "gmvmax.js",
+      "erpitems.js",
+      "erporders.js",
       "splash.html",
       "assets/**",
       "web/dist/**",
@@ -66,5 +68,8 @@
       "unpackDirName": false,
       "useZip": true
     }
+  },
+  "dependencies": {
+    "pdf-lib": "^1.17.1"
   }
 }

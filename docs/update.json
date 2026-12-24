@@ -1,11 +1,11 @@
 {
-  "version": "0.18.0",
-  "releasedAt": "2026-12-17T07:00:03.557Z",
-  "notes": "新增：本地数据中台（NOMO Hub）——Electron 桌面�?+ Web 多店铺管理后台，支持店铺数据聚合、SSE 实时刷新和指令队�? · 新增：中�?GMV Max 广告页——概览指�?趋势图、广告计�?商品/创意素材列表、店铺与状态筛选、计划数据分析抽屉和商品数据分析弹窗 · 新增：中台直接拉�?GMV Max 数据（插件同�?Cookie 仅存内存），支持素材封面/视频地址解析、播放率、探索状态和创意作品统计 · 新增：「已连接店铺」卡片页与真实店铺头像，同步展示 shop_code / seller_id / account_id / a",
-  "url": "https://gitee.com/gdpyy/nomo/releases/tag/v0.18.0",
-  "download": "https://gitee.com/gdpyy/nomo/raw/main/dist/nomo-extension-v0.18.0.zip",
-  "sha256": "a8eb8e02b0d83017e7d588a764744296c1d0bbf6e8175297c68cbe10ce5b043b",
-  "size": 753448,
+  "version": "0.19.0",
+  "releasedAt": "2026-12-24T11:20:04.880Z",
+  "notes": "新增：本地数据中台 0.5.0「订单处理」页——实时直连妙手 ERP，支持多条件筛选/分页/卡片布局、面单获取与智能标注打印、申请与批量申请运单号、移入待打单、发货、导出 CSV，以及发货预报与大包交接单打印 · 新增：本地数据中台「商品列表」页——按店铺 / 标题 / 产品 ID / SKU 编码检索，状态 Tab 计数与多字段排序 · 新增：中台全局新订单提醒——轮询妙手新订单消息并通过 SSE 实时推送，右上角驻留通知，支持断线补漏 · 新增：广告管理平台简洁模式改版——默认隐藏官方左导航，保留结算 / GMV Max 快捷入口，顶部可随时切回默认",
+  "url": "https://gitee.com/gdpyy/nomo/releases/tag/v0.19.0",
+  "download": "https://gitee.com/gdpyy/nomo/raw/main/dist/nomo-extension-v0.19.0.zip",
+  "sha256": "795594acd7bfb0b5ed64321d59a210672a57c5bc11f1a7af0a813def5f4fa6ea",
+  "size": 780467,
   "minChrome": "110",
-  "releaseNotes": "https://gitee.com/gdpyy/nomo/blob/main/docs/releases/v0.18.0.md"
+  "releaseNotes": "https://gitee.com/gdpyy/nomo/blob/main/docs/releases/v0.19.0.md"
 }

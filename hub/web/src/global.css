@@ -82,3 +82,101 @@
   background: rgba(255, 255, 255, 0.86);
   box-shadow: 0 8px 22px rgba(124, 58, 237, 0.1);
 }
+
+/* 全局 Button 统一规格：字号 13px / 高 30px / 左右内边距 10px / 圆角 5px */
+.ant-btn:not(.ant-btn-link):not(.ant-input-search-button):not(.ant-btn-icon-only) {
+  box-sizing: border-box !important;
+  height: 30px !important;
+  min-height: 30px !important;
+  padding: 0 10px !important;
+  border-radius: 5px !important;
+  font-size: 13px !important;
+  line-height: 1 !important;
+}
+.ant-btn:not(.ant-btn-link):not(.ant-input-search-button) {
+  border-radius: 5px !important;
+}
+.ant-btn-icon-only:not(.ant-btn-link):not(.ant-input-search-button) {
+  box-sizing: border-box !important;
+  height: 30px !important;
+  width: 30px !important;
+  min-width: 30px !important;
+  padding: 0 !important;
+  border-radius: 5px !important;
+  font-size: 13px !important;
+}
+
+/* 订单处理：动作栏吸顶。Affix 默认 z-index 1010 会盖过弹窗遮罩，压到顶部 Header(20) 之下 */
+.nomo-orders-toolbar-affix.ant-affix {
+  z-index: 19 !important;
+}
+
+/* 订单处理页按钮配色：与插件 .tts-btn / .nomo-quick-btn 对齐
+   （尺寸统一走上面的全局 Button 规格，这里只补白底紫边 / 实心 NOMO 紫配色） */
+.nomo-orders-page .ant-btn:not(.ant-btn-link):not(.ant-input-search-button) {
+  box-sizing: border-box !important;
+  margin: 0 !important;
+  font-family: -apple-system, 'Microsoft YaHei', 'PingFang SC', sans-serif !important;
+  font-weight: 400 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 5px !important;
+  box-shadow: none !important;
+  white-space: nowrap !important;
+  vertical-align: middle !important;
+}
+.nomo-orders-page .ant-btn:not(.ant-btn-link):not(.ant-input-search-button) > span {
+  line-height: 1 !important;
+}
+.nomo-orders-page .ant-btn:not(.ant-btn-link):not(.ant-input-search-button) .anticon {
+  font-size: 13px !important;
+}
+.nomo-orders-page .ant-btn:not(.ant-btn-link):not(.ant-input-search-button) .anticon svg {
+  width: 13px !important;
+  height: 13px !important;
+}
+
+/* 默认 / 次要按钮：白底紫边紫字 */
+.nomo-orders-page .ant-btn-default:not(.ant-btn-link):not(.ant-input-search-button) {
+  background: #fff !important;
+  border: 1px solid #7c3aed !important;
+  color: #7c3aed !important;
+}
+.nomo-orders-page .ant-btn-default:not(.ant-btn-link):not(.ant-input-search-button):not(:disabled):not(.ant-btn-disabled):hover,
+.nomo-orders-page .ant-btn-default:not(.ant-btn-link):not(.ant-input-search-button):not(:disabled):not(.ant-btn-disabled):active {
+  background: #f5f3ff !important;
+  border-color: #7c3aed !important;
+  color: #7c3aed !important;
+}
+
+/* 主按钮：实心 NOMO 紫 */
+.nomo-orders-page .ant-btn-primary:not(.ant-btn-link):not(.ant-input-search-button) {
+  background: #7c3aed !important;
+  border: 1px solid #7c3aed !important;
+  color: #fff !important;
+}
+.nomo-orders-page .ant-btn-primary:not(.ant-btn-link):not(.ant-input-search-button):not(:disabled):not(.ant-btn-disabled):hover,
+.nomo-orders-page .ant-btn-primary:not(.ant-btn-link):not(.ant-input-search-button):not(:disabled):not(.ant-btn-disabled):active {
+  background: #8b5cf6 !important;
+  border-color: #8b5cf6 !important;
+  color: #fff !important;
+}
+
+/* 文字按钮（状态 Tab 未选中项）：悬停浅紫底紫字 */
+.nomo-orders-page .ant-btn-text:not(.ant-btn-primary):not(:disabled):not(.ant-btn-disabled) {
+  background: transparent !important;
+  border-color: transparent !important;
+  color: #4b5563 !important;
+}
+.nomo-orders-page .ant-btn-text:not(.ant-btn-primary):not(:disabled):not(.ant-btn-disabled):hover {
+  background: #f5f3ff !important;
+  color: #7c3aed !important;
+}
+
+/* 禁用态：保留主题色，只降透明度（与插件一致） */
+.nomo-orders-page .ant-btn:not(.ant-btn-link):not(.ant-input-search-button):disabled,
+.nomo-orders-page .ant-btn.ant-btn-disabled:not(.ant-btn-link):not(.ant-input-search-button) {
+  opacity: 0.55 !important;
+  cursor: not-allowed !important;
+}
