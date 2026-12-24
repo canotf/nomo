@@ -60,8 +60,8 @@ npm run dist:portable    # 构建 web + 单文件便携版
 `dist` / `dist:portable` 会自动先执行 `npm run build:web`，把 `web/dist` 打进 asar。
 产物在 `hub/dist/`：
 
-- `NomoHub-0.4.0-setup.exe`（NSIS 安装向导，安装时可选择安装目录；数据保存在 `<安装目录>\data`，不再默认写到 C 盘 `%APPDATA%`）
-- `NomoHub-0.4.0-portable.exe`（免安装单文件绿色版，数据保存在便携 exe 同目录的 `data` 下）
+- `NomoHub-0.5.0-setup.exe`（NSIS 安装向导，安装时可选择安装目录；数据保存在 `<安装目录>\data`，不再默认写到 C 盘 `%APPDATA%`）
+- `NomoHub-0.5.0-portable.exe`（免安装单文件绿色版，数据保存在便携 exe 同目录的 `data` 下）
 
 ### 便携版细节
 

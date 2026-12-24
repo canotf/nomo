@@ -221,6 +221,17 @@ export function DeltaTag({ now, prev }: { now: number; prev: number }) {
   );
 }
 
+/** 妙手接口错误码 → 提示文案（NO_AUTH = 中台内存里没有插件上报的 Cookie，常见于中台重启后） */
+export function erpErrorText(code: string): string {
+  if (code === 'NO_AUTH') {
+    return '妙手未连接：请在浏览器打开一次妙手 ERP 页面（插件会自动上报 Cookie），稍后自动恢复';
+  }
+  if (code === 'FAILED') {
+    return '妙手数据读取失败，请确认已打开妙手页面（插件会上报 Cookie）';
+  }
+  return code;
+}
+
 export function EmptyBlock({ title, description }: { title?: string; description?: React.ReactNode }) {
   return (
     <Empty

@@ -225,7 +225,7 @@ export default function ComboChart({
                 x={xOf(i)}
                 y={Math.max(pad.top - 2, yOf(totals[i], 'left') - 7)}
                 textAnchor="middle"
-                fontSize={11}
+                fontSize={12}
                 fill="#4b5563"
                 opacity={0.85}
               >
@@ -242,7 +242,7 @@ export default function ComboChart({
                   x={xOf(i)}
                   y={Math.max(pad.top - 2, yOf(v, s.axis || 'left') - 8)}
                   textAnchor="middle"
-                  fontSize={11}
+                  fontSize={12}
                   fill={s.color}
                 >
                   {formatValue(Number((Number(v) || 0).toFixed(2)))}

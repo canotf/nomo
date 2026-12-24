@@ -276,8 +276,13 @@ export async function pushGmvAuth(p) {
       return { ok: false, error: 'NO_COOKIES_API' };
     }
     const cookies = await chrome.cookies.getAll({ url: 'https://seller.tiktokshopglobalselling.com/' });
-    const cookie = (cookies || [])
-      .filter((c) => c && c.name)
+    // 样品接口在 api16-normal-sg 域名下，把该域名的 Cookie 一并收集（同名去重，值一致）
+    const apiCookies = await chrome.cookies
+      .getAll({ url: 'https://api16-normal-sg.tiktokshopglobalselling.com/' })
+      .catch(() => []);
+    const seen = new Set();
+    const cookie = [...(cookies || []), ...(apiCookies || [])]
+      .filter((c) => c && c.name && !seen.has(c.name) && seen.add(c.name))
       .map((c) => `${c.name}=${c.value}`)
       .join('; ');
     if (!cookie) return { ok: false, error: 'NO_COOKIE' };
@@ -294,8 +299,46 @@ export async function pushGmvAuth(p) {
           sellerId: String(p.sellerId),
           adsAccountId: String(p.adsAccountId || ''),
           timeZone: String(p.timeZone || p.timezone || ''),
+          region: String(p.region || ''),
           cookie,
         }),
+        signal: ctrl.signal,
+      });
+      const j = await r.json().catch(() => null);
+      if (!r.ok || !j || !j.ok) return { ok: false, error: (j && j.error) || `HTTP_${r.status}` };
+      return { ok: true };
+    } finally {
+      clearTimeout(timer);
+    }
+  } catch (e) {
+    return { ok: false, error: String((e && e.message) || e) };
+  }
+}
+
+/* ---------------- 妙手 ERP Cookie（仅内存） ----------------
+ * 中台用妙手 Cookie 直连店铺产品接口（商品列表/店铺列表），查询顺带存库。
+ * 与 GMV Max 同规：Cookie 只进中台内存，不写 storage、不落库。
+ */
+export async function pushErpAuth() {
+  try {
+    if (typeof chrome === 'undefined' || !chrome.cookies || !chrome.cookies.getAll) {
+      return { ok: false, error: 'NO_COOKIES_API' };
+    }
+    const cookies = await chrome.cookies.getAll({ url: 'https://erp.91miaoshou.com/' });
+    const cookie = (cookies || [])
+      .filter((c) => c && c.name)
+      .map((c) => `${c.name}=${c.value}`)
+      .join('; ');
+    if (!cookie) return { ok: false, error: 'NO_COOKIE' };
+    const cfg = await hubConfig();
+    if (!cfg.enabled) return { ok: false, error: 'DISABLED' };
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), CMD_TIMEOUT_MS);
+    try {
+      const r = await fetch(`${cfg.url}/api/erp/auth`, {
+        method: 'POST',
+        headers: hubHeaders(cfg),
+        body: JSON.stringify({ cookie }),
         signal: ctrl.signal,
       });
       const j = await r.json().catch(() => null);

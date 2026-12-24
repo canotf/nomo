@@ -20,6 +20,7 @@ import {
   pushGmvMaxSnapshot,
   pushGmvCampaignSnapshot,
   pushGmvAuth,
+  pushErpAuth,
   pushSettingsSnapshot,
   flushHub,
   getHubStatus,
@@ -1083,6 +1084,10 @@ function startKeepAlive() {
 }
 startKeepAlive();
 
+// 中台重启后内存里的妙手 Cookie 会丢（商品/订单页接口回 NO_AUTH）：
+// SW 启动时 + 每 10 分钟（HUB_SNAPSHOT_ALARM）重推一次，自动恢复，无需手动刷新妙手页面
+pushErpAuth().catch(() => {});
+
 chrome.alarms.onAlarm.addListener((a) => {
   if (a.name === CHAT_ALARM) pollChat();
   if (a.name === REPORT_ALARM) maybeReport();
@@ -1090,7 +1095,10 @@ chrome.alarms.onAlarm.addListener((a) => {
   if (a.name === RATINGS_ALARM) pollRatings();
   if (a.name === UPDATE_ALARM) checkUpdate('auto');
   if (a.name === HUB_ALARM) handleHubCommands();
-  if (a.name === HUB_SNAPSHOT_ALARM) pushDashboardNow();
+  if (a.name === HUB_SNAPSHOT_ALARM) {
+    pushDashboardNow();
+    pushErpAuth().catch(() => {});
+  }
 });
 
 // 点击浏览器通知 → 打开发行版页面
@@ -1112,6 +1120,14 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     setChatBadge(msg.store, msg.total);
     sendResponse({ ok: true });
     return false;
+  }
+
+  if (msg.type === 'erp-auth-push') {
+    // 妙手页面加载时把 ERP Cookie 交给中台（商品列表直连用）
+    pushErpAuth()
+      .then((r) => sendResponse(r))
+      .catch((e) => sendResponse({ ok: false, error: String(e.message || e) }));
+    return true;
   }
 
   if (msg.type === 'notify-config') {

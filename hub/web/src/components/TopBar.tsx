@@ -2,6 +2,7 @@ import React from 'react';
 import { useLocation } from '@umijs/max';
 import { Breadcrumb, Layout, Typography, theme } from 'antd';
 import HeaderActions from '@/components/HeaderActions';
+import NewOrderNotifier from '@/components/NewOrderNotifier';
 
 const { Text } = Typography;
 
@@ -29,7 +30,9 @@ export default function WorkspaceShell({ children }: { children: React.ReactNode
   const { token } = theme.useToken();
 
   return (
-    <Layout style={{ minHeight: '100vh', background: token.colorBgLayout }}>
+    <>
+      <NewOrderNotifier />
+      <Layout style={{ minHeight: '100vh', background: token.colorBgLayout }}>
       <Layout.Header
         style={{
           position: 'sticky',
@@ -55,18 +58,8 @@ export default function WorkspaceShell({ children }: { children: React.ReactNode
         />
         <HeaderActions />
       </Layout.Header>
-      <Layout.Content style={{ padding: '12px 16px', minWidth: 0 }}>{children}</Layout.Content>
-      <Layout.Footer
-        style={{
-          textAlign: 'center',
-          background: 'transparent',
-          padding: '0 16px 12px',
-          fontSize: 14,
-          color: token.colorTextSecondary,
-        }}
-      >
-        NOMO 本地中台 · 数据仅存储在本机，不经过任何第三方服务器
-      </Layout.Footer>
-    </Layout>
+        <Layout.Content style={{ padding: '12px 16px', minWidth: 0 }}>{children}</Layout.Content>
+      </Layout>
+    </>
   );
 }

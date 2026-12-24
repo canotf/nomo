@@ -1,6 +1,6 @@
 {
   "name": "nomo-extension",
-  "version": "0.18.0",
+  "version": "0.19.0",
   "description": "NOMO 浏览器插件 + 发行工具",
   "scripts": {
     "release": "node tools/release.js",

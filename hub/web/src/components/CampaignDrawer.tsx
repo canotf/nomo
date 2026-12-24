@@ -12,7 +12,7 @@ import ProductDetailModal from '@/components/ProductDetailModal';
 import type { GmvCampaignDetail, GmvProduct } from '@/utils';
 import { fmtNum, gmvRangePresets, GMV_METRICS, shopGmvCampaign, timeAgo, todayInBangkok, tzOffsetText } from '@/utils';
 
-const { Text, Paragraph } = Typography;
+const { Text } = Typography;
 
 export interface DrawerCampaign {
   id: string;
@@ -620,11 +620,6 @@ export default function CampaignDrawer({
               />
             </LoadingOverlay>
           </div>
-
-          <Paragraph type="secondary" style={{ fontSize: 13, marginBottom: 0 }}>
-            数据来源：post_overview_stat / post_ecomm_overview_stat / post_product_list，由店铺浏览器插件用本机 Cookie
-            直连读取后上报。
-          </Paragraph>
         </Space>
       ) : null}
     </Modal>

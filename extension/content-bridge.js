@@ -9,6 +9,13 @@
   if (window.__ttsBridge) return;
   window.__ttsBridge = true;
 
+  // 打开妙手页面时把 ERP Cookie 交给中台（商品列表/店铺列表直连用）
+  try {
+    chrome.runtime.sendMessage({ type: 'erp-auth-push' }, () => void chrome.runtime.lastError);
+  } catch (e) {
+    /* ignore */
+  }
+
   /* 妙手功能开关：写进 DOM 属性，MAIN world 的页面脚本直接读 */
   const DEFAULT_FEATURES = { annotate: true, applyAll: true, moveBtn: true, idSearch: true };
   async function applyErpFeatures() {
@@ -41,11 +48,29 @@
 
     let resp = null;
     try {
+      // MV3 后台 worker 偶发重启会丢一次消息，通道失败退避重试最多 3 次
       resp = await new Promise((resolve) => {
-        chrome.runtime.sendMessage({ type: 'annotate-pdf', pdfBase64: d.pdfBase64, markers: d.markers }, (r) => {
-          const err = chrome.runtime.lastError ? chrome.runtime.lastError.message : null;
-          resolve(r || { ok: false, error: err || 'NO_RESPONSE' });
-        });
+        let attempt = 0;
+        const send = () => {
+          attempt += 1;
+          try {
+            chrome.runtime.sendMessage({ type: 'annotate-pdf', pdfBase64: d.pdfBase64, markers: d.markers }, (r) => {
+              const err = chrome.runtime.lastError ? chrome.runtime.lastError.message : null;
+              if (!r && attempt < 3) {
+                setTimeout(send, 400 * attempt);
+                return;
+              }
+              resolve(r || { ok: false, error: err || 'NO_RESPONSE' });
+            });
+          } catch (e) {
+            if (attempt < 3) {
+              setTimeout(send, 400 * attempt);
+              return;
+            }
+            resolve({ ok: false, error: String(e.message || e) });
+          }
+        };
+        send();
       });
     } catch (e) {
       resp = { ok: false, error: String(e.message || e) };
